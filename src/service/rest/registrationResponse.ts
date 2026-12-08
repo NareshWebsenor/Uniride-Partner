@@ -1,4 +1,4 @@
-import type { Answer, ApplicationState, RegistrationField, RegistrationForm, Vehicle, VehicleOptions } from '@/interface/driverRegistration.type';
+import type { Answer, Answers, ApplicationState, RegistrationField, RegistrationForm, Vehicle, VehicleOptions } from '@/interface/driverRegistration.type';
 import { DriverApiError } from './driverClient';
 
 export const record = (v: unknown): v is Record<string, unknown> =>
@@ -71,37 +71,65 @@ function field(v: unknown): v is RegistrationField {
   }
   return true;
 }
+function vehicleAnswers(v: unknown): Answers | undefined {
+  if (!record(v)) return undefined;
+  const entries = Object.entries(v).filter(
+    ([, val]) => val !== null && val !== undefined,
+  );
+  if (!entries.every(([, val]) => answer(val))) return undefined;
+  return Object.fromEntries(entries) as Answers;
+}
 function vehicle(v: unknown): v is Vehicle {
+  if (
+    !record(v) ||
+    !text(v.model_id) ||
+    !(v.category_id === undefined || v.category_id === null || str(v.category_id)) ||
+    !(v.fuel_type_id === undefined || v.fuel_type_id === null || str(v.fuel_type_id)) ||
+    !number(v.year) ||
+    !str(v.registration_number) ||
+    !str(v.colour)
+  ) {
+    return false;
+  }
+  const hasAnswers = v.answers !== undefined && v.answers !== null;
+  if (hasAnswers && !vehicleAnswers(v.answers)) return false;
+  if (v.documents === undefined || v.documents === null) return hasAnswers;
+  if (!record(v.documents)) return false;
+  const rc = v.documents.registration_certificate;
+  const ins = v.documents.insurance;
+  const pol = v.documents.pollution_certificate;
   return (
-    record(v) &&
-    text(v.model_id) &&
-    (v.fuel_type_id === undefined || v.fuel_type_id === null || str(v.fuel_type_id)) &&
-    number(v.year) &&
-    str(v.registration_number) &&
-    str(v.colour) &&
-    record(v.documents) &&
-    file(v.documents.registration_certificate) &&
-    file(v.documents.insurance) &&
-    (v.documents.pollution_certificate === undefined ||
-      v.documents.pollution_certificate === null ||
-      file(v.documents.pollution_certificate))
+    (rc === undefined || rc === null || file(rc)) &&
+    (ins === undefined || ins === null || file(ins)) &&
+    (pol === undefined || pol === null || file(pol)) &&
+    (hasAnswers || (file(rc) && file(ins)))
   );
 }
 export function normalizeVehicle(v: unknown): Vehicle | null {
   if (!vehicle(v)) return null;
+  const answers = vehicleAnswers(v.answers);
+  const docs = record(v.documents)
+    ? {
+        ...(file(v.documents.registration_certificate)
+          ? { registration_certificate: v.documents.registration_certificate }
+          : {}),
+        ...(file(v.documents.insurance)
+          ? { insurance: v.documents.insurance }
+          : {}),
+        ...(file(v.documents.pollution_certificate)
+          ? { pollution_certificate: v.documents.pollution_certificate }
+          : {}),
+      }
+    : undefined;
   return {
     model_id: v.model_id,
+    ...(text(v.category_id) ? { category_id: v.category_id } : {}),
     ...(text(v.fuel_type_id) ? { fuel_type_id: v.fuel_type_id } : {}),
     year: v.year,
     registration_number: v.registration_number,
     colour: v.colour,
-    documents: {
-      registration_certificate: v.documents.registration_certificate,
-      insurance: v.documents.insurance,
-      ...(v.documents.pollution_certificate
-        ? { pollution_certificate: v.documents.pollution_certificate }
-        : {}),
-    },
+    ...(answers ? { answers } : {}),
+    ...(docs && Object.keys(docs).length > 0 ? { documents: docs } : {}),
   };
 }
 export function form(v: unknown): v is RegistrationForm {
@@ -123,7 +151,12 @@ export function form(v: unknown): v is RegistrationForm {
     Object.values(v.answers).every(answer) &&
     Array.isArray(v.fields) &&
     v.fields.every(field) &&
-    new Set(v.fields.map((item) => item.key)).size === v.fields.length
+    new Set(v.fields.map((item) => item.key)).size === v.fields.length &&
+    (v.vehicle_fields === undefined ||
+      (Array.isArray(v.vehicle_fields) &&
+        v.vehicle_fields.every(field) &&
+        new Set(v.vehicle_fields.map((item) => item.key)).size ===
+          v.vehicle_fields.length))
   );
 }
 const optionalCount = (v: unknown) =>

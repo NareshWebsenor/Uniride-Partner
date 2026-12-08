@@ -53,7 +53,7 @@ export const TextInput = forwardRef<NativeTextInput, TextInputProps>(
           style={[
             styles.field,
             {
-              backgroundColor: editable ? colors.surface : colors.disabled,
+              backgroundColor: colors.surface,
               borderColor: error
                 ? colors.error
                 : focused

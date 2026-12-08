@@ -12,7 +12,8 @@ export type RegistrationField = {
 };
 export type Vehicle = {
   model_id: string; category_id?: string; fuel_type_id?: string; year: number; registration_number: string; colour: string;
-  documents: { registration_certificate: FileAnswer; insurance: FileAnswer; pollution_certificate?: FileAnswer };
+  answers?: Answers;
+  documents?: { registration_certificate?: FileAnswer; insurance?: FileAnswer; pollution_certificate?: FileAnswer };
 };
 export type VehicleDraft = {
   type_id: string; brand_id: string; model_id: string; category_id?: string; fuel_type_id: string;
@@ -40,6 +41,7 @@ export type RegistrationForm = {
   application_id: string; state: ApplicationState; source: string; email: string;
   driver_type: null; drive_mode: DriveMode | null; vehicle: Vehicle | null;
   form_version: number; expires_at: string; reason: string | null; answers: Answers; fields: RegistrationField[];
+  vehicle_fields?: RegistrationField[];
 };
 export type VerifyResponse =
   | {
@@ -57,6 +59,7 @@ export type PhoneCodeResponse = { phone: string; development_code?: string; expi
 export type PhoneVerifyResponse = { phone: string; phone_verified: true };
 export type DriveModeResponse = { invitation_code_required: boolean; drive_mode?: DriveMode };
 export type InvitationCodeResponse = { invitation_code_accepted: true };
+export type SaveVehicleResponse = { drive_mode?: DriveMode; vehicle?: Record<string, unknown> };
 export type SubmitPayload = { token: string; answers: Answers; vehicle?: Vehicle; accept_terms: true };
 export type SubmitResponse = { id?: string; state: 'pending_review' };
 export type DriverLoginResponse = {

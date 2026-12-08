@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useAppTranslation } from '@/hooks/useAppTranslation';
-import { useRetryCountdown } from '@/hooks/useRetryCountdown';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useAppTranslation } from "@/hooks/useAppTranslation";
+import { useRetryCountdown } from "@/hooks/useRetryCountdown";
 import {
   loginDriver,
   sendEmailCode,
@@ -10,45 +10,45 @@ import {
   setRegistrationPhone,
   verifyEmailCode,
   verifyRegistrationPhone,
-} from '@/service/rest/auth';
-import { DriverApiError } from '@/service/rest/driverClient';
+} from "@/service/rest/auth";
+import { DriverApiError } from "@/service/rest/driverClient";
 import {
   clearRegistrationCredential,
   getRegistrationCredential,
   saveDriverSession,
   saveRegistrationCredential,
-} from '@/service/driverSession';
+} from "@/service/driverSession";
 import {
   clearRegistrationDraft,
   restoreRegistrationDraft,
   saveRegistrationStatus,
   useRegistrationStore,
-} from '@/store/registrationStore';
-import { driverErrorMessage } from '@/utils/driverApiError';
-import type { TRootStack } from '@/interface/navigation.type';
-import { clearRegistrationEntry } from '@/service/registrationEntry';
-import { countries, type Country } from '@/screens/auth/OtpVerificationSteps';
-import { passwordRules } from '@/utils/authPreview';
+} from "@/store/registrationStore";
+import { driverErrorMessage } from "@/utils/driverApiError";
+import type { TRootStack } from "@/interface/navigation.type";
+import { clearRegistrationEntry } from "@/service/registrationEntry";
+import { countries, type Country } from "@/screens/auth/OtpVerificationSteps";
+import { passwordRules } from "@/utils/authPreview";
 
-export type AuthStep = 'entry' | 'code' | 'mobile' | 'phoneCode' | 'password';
+export type AuthStep = "entry" | "code" | "mobile" | "phoneCode" | "password";
 
-export function useDriverAuth(params: TRootStack['LoginScreen']) {
+export function useDriverAuth(params: TRootStack["LoginScreen"]) {
   const navigation = useNavigation<NativeStackNavigationProp<TRootStack>>();
   const { t } = useAppTranslation();
-  const [email, setEmail] = useState(params?.email ?? '');
-  const [phone, setPhone] = useState('');
-  const [formattedPhone, setFormattedPhone] = useState('');
-  const [phoneCode, setPhoneCode] = useState('');
+  const [email, setEmail] = useState(params?.email ?? "");
+  const [phone, setPhone] = useState("");
+  const [formattedPhone, setFormattedPhone] = useState("");
+  const [phoneCode, setPhoneCode] = useState("");
   const [phoneRequired, setPhoneRequired] = useState(false);
   const [phoneVerified, setPhoneVerified] = useState(false);
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [country, setCountry] = useState<Country>(countries[0]);
   const [register, setRegister] = useState(params?.register ?? false);
-  const [step, setStep] = useState<AuthStep>('entry');
-  const [code, setCode] = useState('');
-  const [error, setError] = useState(params?.notice ?? '');
+  const [step, setStep] = useState<AuthStep>("entry");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState(params?.notice ?? "");
   const [busy, setBusy] = useState(false);
   const [resendAt, setResendAt] = useState(0);
   const [phoneResendAt, setPhoneResendAt] = useState(0);
@@ -73,26 +73,26 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
             credential.phoneRequired && !credential.phoneVerified,
           );
           if (credential.passwordSet && !needsPhone) {
-            navigation.replace('DriverRegistrationScreen');
+            navigation.replace("DriverRegistrationScreen");
             return;
           }
           setEmail(credential.email);
           setPhoneRequired(Boolean(credential.phoneRequired));
           setPhoneVerified(Boolean(credential.phoneVerified));
           setRegister(true);
-          setStep(needsPhone ? 'mobile' : 'password');
+          setStep(needsPhone ? "mobile" : "password");
           return;
         }
         const saved = useRegistrationStore.getState().draft;
         if (
-          saved?.status === 'pending_review' ||
-          saved?.status === 'activation_pending'
+          saved?.status === "pending_review" ||
+          saved?.status === "activation_pending"
         ) {
           navigation.reset({
             index: 0,
             routes: [
               {
-                name: 'RegistrationStatusScreen',
+                name: "RegistrationStatusScreen",
                 params: { state: saved.status, email: saved.email },
               },
             ],
@@ -103,7 +103,7 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
         }
       })()
         .catch(() => {
-          if (mounted.current) setError(t('driverRegistration.restoreFailed'));
+          if (mounted.current) setError(t("driverRegistration.restoreFailed"));
         })
         .finally(() => {
           lock.current = false;
@@ -121,7 +121,7 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
     if (lock.current || lockedUntil > Date.now()) return;
     lock.current = true;
     setBusy(true);
-    setError('');
+    setError("");
     try {
       await operation();
     } catch (failure) {
@@ -135,16 +135,16 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
         [401, 409].includes(failure.status) &&
         register
       ) {
-        setStep('entry');
-        setCode('');
-        setPhoneCode('');
-        setPassword('');
-        setConfirm('');
+        setStep("entry");
+        setCode("");
+        setPhoneCode("");
+        setPassword("");
+        setConfirm("");
         setPasswordSaved(false);
         try {
           await clearRegistrationCredential();
         } catch {
-          if (mounted.current) setError(t('driverRegistration.storageFailed'));
+          if (mounted.current) setError(t("driverRegistration.storageFailed"));
         }
       }
     } finally {
@@ -161,10 +161,12 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
       if (!mounted.current) return;
       setEmail(normalizedEmail);
       // Explicitly requested development convenience; never use outside DEV.
-      const developmentCode = response.development_code ?? '';
-      setCode(__DEV__ && /^\d{4}$/.test(developmentCode) ? developmentCode : '');
+      const developmentCode = response.development_code ?? "";
+      setCode(
+        __DEV__ && /^\d{4}$/.test(developmentCode) ? developmentCode : "",
+      );
       setResendAt(Date.now() + 60_000);
-      setStep('code');
+      setStep("code");
     });
   };
 
@@ -173,15 +175,15 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
     void run(async () => {
       const response = await verifyEmailCode(email, code);
       if (!mounted.current) return;
-      setCode('');
+      setCode("");
       if (
-        response.state === 'invited' ||
-        response.state === 'changes_requested'
+        response.state === "invited" ||
+        response.state === "changes_requested"
       ) {
-        setPassword('');
-        setConfirm('');
+        setPassword("");
+        setConfirm("");
         setPasswordSaved(false);
-        setPhoneCode('');
+        setPhoneCode("");
         setPhoneRequired(response.phone_required);
         setPhoneVerified(response.phone_verified);
         await saveRegistrationCredential({
@@ -195,18 +197,18 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
         if (mounted.current) {
           setStep(
             response.phone_required && !response.phone_verified
-              ? 'mobile'
-              : 'password',
+              ? "mobile"
+              : "password",
           );
         }
       } else {
         await clearRegistrationCredential();
-        if (response.state === 'active') {
+        if (response.state === "active") {
           await clearRegistrationDraft();
           if (mounted.current) {
             setRegister(false);
-            setStep('entry');
-            setError(t('driverRegistration.activeNotice'));
+            setStep("entry");
+            setError(t("driverRegistration.activeNotice"));
           }
         } else {
           await saveRegistrationStatus(
@@ -219,7 +221,7 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
               index: 0,
               routes: [
                 {
-                  name: 'RegistrationStatusScreen',
+                  name: "RegistrationStatusScreen",
                   params: { state: response.state, email },
                 },
               ],
@@ -231,26 +233,26 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
   };
 
   const sendPhoneOtp = () => {
-    if (step === 'phoneCode' && phoneResendAt > Date.now()) return;
+    if (step === "phoneCode" && phoneResendAt > Date.now()) return;
     if (!phone.trim()) {
-      setError(t('partnerAuth.phoneRequired'));
+      setError(t("partnerAuth.phoneRequired"));
       return;
     }
     void run(async () => {
       const credential = await getRegistrationCredential();
       if (!credential || credential.email !== email) {
-        throw new DriverApiError(401, 'session_expired');
+        throw new DriverApiError(401, "session_expired");
       }
       const nextPhone = `${country.dial}${phone.trim()}`;
       const response = await setRegistrationPhone(credential.token, nextPhone);
       if (!mounted.current) return;
-      const developmentCode = response.development_code ?? '';
+      const developmentCode = response.development_code ?? "";
       setFormattedPhone(response.phone || nextPhone);
       setPhoneCode(
-        __DEV__ && /^\d{4}$/.test(developmentCode) ? developmentCode : '',
+        __DEV__ && /^\d{4}$/.test(developmentCode) ? developmentCode : "",
       );
       setPhoneResendAt(Date.now() + 60_000);
-      setStep('phoneCode');
+      setStep("phoneCode");
     });
   };
 
@@ -260,55 +262,57 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
         email.trim().toLowerCase(),
         loginPassword,
       );
+      console.log("login -->", response);
+
       if (!mounted.current) return;
       await clearRegistrationCredential();
       await clearRegistrationEntry();
       await clearRegistrationDraft();
       await saveDriverSession(response);
       if (mounted.current) {
-        navigation.reset({ index: 0, routes: [{ name: 'MainStack' }] });
+        navigation.reset({ index: 0, routes: [{ name: "MainStack" }] });
       }
     });
 
   const back = useCallback(() => {
     if (lock.current) return true;
-    if (step === 'entry') return false;
-    if (step === 'phoneCode') {
-      setStep('mobile');
-      setPhoneCode('');
-    } else if (step === 'password') {
-      setStep(phoneRequired && !phoneVerified ? 'mobile' : 'entry');
-      setPassword('');
-      setConfirm('');
+    if (step === "entry") return false;
+    if (step === "phoneCode") {
+      setStep("mobile");
+      setPhoneCode("");
+    } else if (step === "password") {
+      setStep(phoneRequired && !phoneVerified ? "mobile" : "entry");
+      setPassword("");
+      setConfirm("");
     } else {
-      setStep('entry');
-      setCode('');
+      setStep("entry");
+      setCode("");
     }
-    setError('');
+    setError("");
     return true;
   }, [step, phoneRequired, phoneVerified]);
 
   const valid =
-    step === 'code'
+    step === "code"
       ? /^\d{4}$/.test(code)
-      : step === 'mobile'
-        ? phone.trim().length >= 5
-        : step === 'phoneCode'
-          ? /^\d{4}$/.test(phoneCode)
-          : step === 'password' &&
-            ((passwordSaved && !password && !confirm) ||
-              (Object.values(passwordRules(password)).every(Boolean) &&
-                password === confirm));
+      : step === "mobile"
+      ? phone.trim().length >= 5
+      : step === "phoneCode"
+      ? /^\d{4}$/.test(phoneCode)
+      : step === "password" &&
+        ((passwordSaved && !password && !confirm) ||
+          (Object.values(passwordRules(password)).every(Boolean) &&
+            password === confirm));
 
   const next = () => {
     if (!valid || busy || cooldown) return;
-    if (step === 'code') verify();
-    else if (step === 'mobile') sendPhoneOtp();
-    else if (step === 'phoneCode') {
+    if (step === "code") verify();
+    else if (step === "mobile") sendPhoneOtp();
+    else if (step === "phoneCode") {
       void run(async () => {
         const credential = await getRegistrationCredential();
         if (!credential || credential.email !== email) {
-          throw new DriverApiError(401, 'session_expired');
+          throw new DriverApiError(401, "session_expired");
         }
         const response = await verifyRegistrationPhone(
           credential.token,
@@ -316,32 +320,32 @@ export function useDriverAuth(params: TRootStack['LoginScreen']) {
         );
         if (!mounted.current) return;
         setPhoneVerified(true);
-        setPhoneCode('');
+        setPhoneCode("");
         await saveRegistrationCredential({
           ...credential,
           phone: response.phone,
           phoneVerified: true,
         });
-        if (mounted.current) setStep('password');
+        if (mounted.current) setStep("password");
       });
-    } else if (step === 'password') {
+    } else if (step === "password") {
       if (passwordSaved && !password && !confirm) {
-        navigation.replace('DriverRegistrationScreen');
+        navigation.replace("DriverRegistrationScreen");
         return;
       }
       void run(async () => {
         const credential = await getRegistrationCredential();
         if (!credential || credential.email !== email) {
-          throw new DriverApiError(401, 'session_expired');
+          throw new DriverApiError(401, "session_expired");
         }
         await setRegistrationPassword(credential.token, password);
         if (!mounted.current) return;
         await saveRegistrationCredential({ ...credential, passwordSet: true });
         if (mounted.current) {
-          setPassword('');
-          setConfirm('');
+          setPassword("");
+          setConfirm("");
           setPasswordSaved(true);
-          navigation.replace('DriverRegistrationScreen');
+          navigation.replace("DriverRegistrationScreen");
         }
       });
     }

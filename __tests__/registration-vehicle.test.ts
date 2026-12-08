@@ -74,3 +74,38 @@ test('resume restores catalog references and uploaded papers without requiring n
   expect(validateVehicle(resumed, changedCatalog)).toHaveProperty('model_id');
   expect(vehicleToDraft(null, options)).toEqual(emptyVehicleDraft());
 });
+
+test('builds two-step vehicle payload with dynamic answers omitting empty optionals, type_id, and brand_id', () => {
+  const dynamicOptions: VehicleOptions = {
+    ...options,
+    categories: [{ category_id: 'sedan', name: 'Sedan' }],
+    fields: [
+      { key: 'vehicle_registration_certificate_rc', label: 'RC', type: 'file', required: true, enabled: true, options: [], expiry: false },
+      { key: 'vehicle_photo_front', label: 'Front', type: 'file', required: true, enabled: true, options: [], expiry: false },
+      { key: 'vehicle_photo_back', label: 'Back', type: 'file', required: false, enabled: true, options: [], expiry: false },
+    ],
+  };
+  const value: VehicleDraft = {
+    ...emptyVehicleDraft(),
+    type_id: 'car', brand_id: 'toyota', model_id: 'innova', category_id: 'sedan', fuel_type_id: 'diesel',
+    year: '2023', registration_number: ' rj14ab1234 ', colour: ' Silver ', documents: {},
+  };
+  const answers = {
+    vehicle_registration_certificate_rc: { name: 'rc.pdf' },
+    vehicle_photo_front: { name: 'front.jpg' },
+    first_name: 'IgnoredDriverField',
+  };
+  expect(validateVehicle(value, dynamicOptions, answers)).toEqual({});
+  expect(buildVehicle(value, dynamicOptions, answers)).toEqual({
+    model_id: 'innova',
+    category_id: 'sedan',
+    fuel_type_id: 'diesel',
+    year: 2023,
+    registration_number: 'RJ14AB1234',
+    colour: 'Silver',
+    answers: {
+      vehicle_registration_certificate_rc: { name: 'rc.pdf' },
+      vehicle_photo_front: { name: 'front.jpg' },
+    },
+  });
+});

@@ -16,6 +16,11 @@ guards `MainStack` and protected routes, redirecting missing/expired sessions to
 `LoginScreen`.
 
 - Login: email + password → `POST /v1/driver-auth/login` → secure session → `GET /v1/driver/me` profile → Home.
+- Account logout: `POST /v1/driver-auth/logout` with Bearer session and workspace
+  header → successful response (including 204) → secure session cleanup → reset
+  to Login/Register with Login selected. Network/server failure retains the session
+  and offers retry; the existing driver-client 401/expiry guard still signs out
+  invalid sessions. Logout confirmation cannot be dismissed or repeated while pending.
 - Registration follows the updated API sequence: email → 4-digit email OTP
   (`POST /v1/driver-registration/verify` returning `token`, `state`,
   `phone_required`, `phone_verified`) → when `phone_required: true` and not

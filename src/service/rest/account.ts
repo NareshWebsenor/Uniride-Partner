@@ -1,6 +1,16 @@
 import { ENDPOINTS } from '../config';
 import { client } from './index';
 import { logger } from '@/utils/logger';
+import { driverRequest } from './driverClient';
+
+export const logoutDriverSession = async (): Promise<void> => {
+  logger.info('driver_logout.started', { scope: 'auth' });
+  await driverRequest(ENDPOINTS.DRIVER_AUTH.LOGOUT, {
+    method: 'POST',
+    authenticated: true,
+  });
+  logger.info('driver_logout.succeeded', { scope: 'auth' });
+};
 
 // Retained only for the deferred biometric gate session cleanup.
 export const logoutCustomerSession = async (): Promise<void> => {

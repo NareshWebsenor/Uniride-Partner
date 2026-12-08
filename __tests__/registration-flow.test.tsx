@@ -11,6 +11,7 @@ import {
 import {
   loadRegistrationForm,
   loadVehicleOptions,
+  saveRegistrationVehicle,
   setRegistrationDriveMode,
   submitRegistration,
   verifyInvitationCode,
@@ -39,6 +40,7 @@ jest.mock('@/service/driverSession', () => ({
 jest.mock('@/service/rest/auth', () => ({
   loadRegistrationForm: jest.fn(),
   loadVehicleOptions: jest.fn(),
+  saveRegistrationVehicle: jest.fn(),
   setRegistrationDriveMode: jest.fn(),
   verifyInvitationCode: jest.fn(),
   submitRegistration: jest.fn(),
@@ -160,6 +162,9 @@ beforeEach(async () => {
   jest
     .mocked(verifyInvitationCode)
     .mockResolvedValue({ invitation_code_accepted: true });
+  jest
+    .mocked(saveRegistrationVehicle)
+    .mockResolvedValue({ drive_mode: 'own_vehicle', vehicle: {} });
   jest
     .mocked(submitRegistration)
     .mockResolvedValue({ id: credential.applicationId, state: 'pending_review' });
@@ -301,6 +306,13 @@ test('own vehicle opens hub -> step-by-step vehicle wizard -> hub -> profile -> 
 
   await act(async () => useRegistrationStore.getState().setVehicle(vehicle()));
   await next();
+  expect(saveRegistrationVehicle).toHaveBeenCalledWith(credential.token, {
+    model_id: 'model',
+    year: 2022,
+    registration_number: 'DL 01 AB 1234',
+    colour: 'White',
+    documents: vehicle().documents,
+  });
   expect(result.step).toBe('hub');
   expect(result.vehicleDone).toBe(true);
 
@@ -320,18 +332,11 @@ test('own vehicle opens hub -> step-by-step vehicle wizard -> hub -> profile -> 
   expect(submitRegistration).toHaveBeenCalledWith({
     token: credential.token,
     answers: { first_name: 'Test' },
-    vehicle: {
-      model_id: 'model',
-      year: 2022,
-      registration_number: 'DL 01 AB 1234',
-      colour: 'White',
-      documents: vehicle().documents,
-    },
     accept_terms: true,
   });
 });
 
-test('own vehicle steps through fuel, category, and dynamic vehicle-options fields', async () => {
+test('own vehicle steps through category, fuel, and dynamic vehicle-options fields in locked order and stays on error', async () => {
   const dynamicCatalog: VehicleOptions = {
     types: [{ type_id: 'car', name: 'Car', image_url: '/v1/driver-registration/catalog-images/car.jpg' }],
     brands: [{ brand_id: 'brand', type_id: 'car', name: 'Brand', image_url: null }],
@@ -360,11 +365,11 @@ test('own vehicle steps through fuel, category, and dynamic vehicle-options fiel
   expect(result.step).toBe('vehicleModel');
   await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model' }));
   await next();
-  expect(result.step).toBe('vehicleFuel');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model', fuel_type_id: 'petrol' }));
-  await next();
   expect(result.step).toBe('vehicleCategory');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model', fuel_type_id: 'petrol', category_id: 'sedan' }));
+  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model', category_id: 'sedan' }));
+  await next();
+  expect(result.step).toBe('vehicleFuel');
+  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model', category_id: 'sedan', fuel_type_id: 'petrol' }));
   await next();
   expect(result.step).toBe('vehicleFields');
 
@@ -383,7 +388,29 @@ test('own vehicle steps through fuel, category, and dynamic vehicle-options fiel
     result.updateAnswer('insurance_expiry', '2099-12-31');
     result.updateAnswer('vehicle_photo_front', { name: 'front.jpg' });
   });
+  jest.mocked(saveRegistrationVehicle).mockRejectedValueOnce(
+    new DriverApiError(400, 'invalid_vehicle', 'The vehicle details are not valid.'),
+  );
   await next();
+  expect(result.step).toBe('vehicleFields');
+  expect(result.error).toBe('The vehicle details are not valid.');
+  expect(result.vehicleDone).toBe(false);
+
+  await next();
+  expect(saveRegistrationVehicle).toHaveBeenLastCalledWith(credential.token, {
+    model_id: 'model',
+    category_id: 'sedan',
+    fuel_type_id: 'petrol',
+    year: 2023,
+    registration_number: 'MH 01 AB 9999',
+    colour: 'Black',
+    answers: {
+      vehicle_registration_certificate_rc: { name: 'rc.pdf' },
+      vehicle_insurance: { name: 'ins.pdf' },
+      insurance_expiry: '2099-12-31',
+      vehicle_photo_front: { name: 'front.jpg' },
+    },
+  });
   expect(result.step).toBe('hub');
   expect(result.vehicleDone).toBe(true);
 
@@ -395,25 +422,7 @@ test('own vehicle steps through fuel, category, and dynamic vehicle-options fiel
   await next();
   expect(submitRegistration).toHaveBeenCalledWith({
     token: credential.token,
-    answers: {
-      first_name: 'Test',
-      vehicle_registration_certificate_rc: { name: 'rc.pdf' },
-      vehicle_insurance: { name: 'ins.pdf' },
-      insurance_expiry: '2099-12-31',
-      vehicle_photo_front: { name: 'front.jpg' },
-    },
-    vehicle: {
-      model_id: 'model',
-      category_id: 'sedan',
-      fuel_type_id: 'petrol',
-      year: 2023,
-      registration_number: 'MH 01 AB 9999',
-      colour: 'Black',
-      documents: {
-        registration_certificate: { name: 'rc.pdf' },
-        insurance: { name: 'ins.pdf', expires_on: '2099-12-31' },
-      },
-    },
+    answers: { first_name: 'Test' },
     accept_terms: true,
   });
 });

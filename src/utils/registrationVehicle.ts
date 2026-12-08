@@ -2,12 +2,22 @@ import i18n from '@/localizations';
 import type {
   Answers,
   FileAnswer,
+  RegistrationField,
+  RegistrationForm,
   Vehicle,
   VehicleDraft,
   VehicleOptions,
 } from '@/interface/driverRegistration.type';
 import { isCurrentDate } from './driverOnboarding';
-import { isFileAnswer, validateAnswers } from './registrationValidation';
+import { cleanAnswers, isFileAnswer, validateAnswers } from './registrationValidation';
+
+export function resolveVehicleFields(
+  options?: VehicleOptions | null,
+  form?: RegistrationForm | null,
+): RegistrationField[] {
+  if (options?.fields?.length) return options.fields;
+  return form?.vehicle_fields ?? [];
+}
 
 export function emptyVehicleDraft(): VehicleDraft {
   return {
@@ -26,6 +36,7 @@ export function validateVehicle(
   value: VehicleDraft,
   options: VehicleOptions,
   answers: Answers = {},
+  vehicleFields?: RegistrationField[],
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const required = i18n.t('driverRegistration.vehicleRequired');
@@ -79,8 +90,9 @@ export function validateVehicle(
   if (!value.colour.trim() || value.colour.trim().length > 40) {
     errors.colour = i18n.t('driverRegistration.vehicleColourError');
   }
-  if (options.fields?.length) {
-    return { ...errors, ...validateAnswers(options.fields, answers, '') };
+  const dynamicFields = vehicleFields?.length ? vehicleFields : options.fields;
+  if (dynamicFields?.length) {
+    return { ...errors, ...validateAnswers(dynamicFields, answers, '') };
   }
   const validateDocument = (
     key: keyof VehicleDraft['documents'],
@@ -118,35 +130,22 @@ export function buildVehicle(
   value: VehicleDraft,
   options?: VehicleOptions | null,
   answers: Answers = {},
+  vehicleFields?: RegistrationField[],
 ): Vehicle {
-  let { registration_certificate, insurance, pollution_certificate } =
-    value.documents;
-  if (options?.fields?.length) {
-    const rc = answers.vehicle_registration_certificate_rc;
-    const ins = answers.vehicle_insurance;
-    const insExpiry = answers.insurance_expiry;
-    const pol = answers.pollution_certificate;
-    const polExpiry = answers.pollution_certificate_expiry;
-    if (!registration_certificate && isFileAnswer(rc)) {
-      registration_certificate = rc;
-    }
-    if (!insurance && isFileAnswer(ins)) {
-      insurance = {
-        ...ins,
-        ...(typeof insExpiry === 'string' && insExpiry
-          ? { expires_on: insExpiry }
-          : {}),
-      };
-    }
-    if (!pollution_certificate && isFileAnswer(pol)) {
-      pollution_certificate = {
-        ...pol,
-        ...(typeof polExpiry === 'string' && polExpiry
-          ? { expires_on: polExpiry }
-          : {}),
-      };
-    }
+  const dynamicFields = vehicleFields?.length ? vehicleFields : options?.fields;
+  if (dynamicFields?.length) {
+    return {
+      model_id: value.model_id,
+      ...(value.category_id ? { category_id: value.category_id } : {}),
+      ...(value.fuel_type_id ? { fuel_type_id: value.fuel_type_id } : {}),
+      year: Number(value.year),
+      registration_number: value.registration_number.trim().toUpperCase(),
+      colour: value.colour.trim(),
+      answers: cleanAnswers(dynamicFields, answers, ''),
+    };
   }
+  const { registration_certificate, insurance, pollution_certificate } =
+    value.documents;
   if (!registration_certificate || !insurance) {
     throw new Error('vehicle_documents_missing');
   }
@@ -173,6 +172,7 @@ export function vehicleToDraft(
 ): VehicleDraft {
   if (!vehicle) return emptyVehicleDraft();
   const model = options.models.find(item => item.model_id === vehicle.model_id);
+  const docs = vehicle.documents;
   return {
     type_id: model?.type_id ?? '',
     brand_id: model?.brand_id ?? '',
@@ -183,16 +183,12 @@ export function vehicleToDraft(
     registration_number: vehicle.registration_number,
     colour: vehicle.colour,
     documents: {
-      registration_certificate: cleanFile(
-        vehicle.documents.registration_certificate,
-      ),
-      insurance: cleanFile(vehicle.documents.insurance),
-      ...(vehicle.documents.pollution_certificate
-        ? {
-            pollution_certificate: cleanFile(
-              vehicle.documents.pollution_certificate,
-            ),
-          }
+      ...(docs?.registration_certificate
+        ? { registration_certificate: cleanFile(docs.registration_certificate) }
+        : {}),
+      ...(docs?.insurance ? { insurance: cleanFile(docs.insurance) } : {}),
+      ...(docs?.pollution_certificate
+        ? { pollution_certificate: cleanFile(docs.pollution_certificate) }
         : {}),
     },
   };

@@ -9,8 +9,10 @@ import type {
   PhoneCodeResponse,
   PhoneVerifyResponse,
   RegistrationForm,
+  SaveVehicleResponse,
   SubmitPayload,
   SubmitResponse,
+  Vehicle,
   VehicleOptions,
   VerifyResponse,
 } from "@/interface/driverRegistration.type";
@@ -222,12 +224,24 @@ export async function loadRegistrationForm(
       record(item) && item.enabled === false && str(item.key) ? [item.key] : [],
     ),
   );
+  const normalizeFieldList = (items: unknown[]) =>
+    items
+      .filter((item) => !(record(item) && item.enabled === false))
+      .map((item) =>
+        record(item)
+          ? {
+              ...item,
+              options: Array.isArray(item.options) ? item.options : [],
+              expiry: typeof item.expiry === "boolean" ? item.expiry : false,
+              ...(item.validation === null ? { validation: undefined } : {}),
+            }
+          : item,
+      );
   const result = {
     ...received,
     application_id: str(received.application_id) ? received.application_id : "",
     source: str(received.source) ? received.source : "",
-    drive_mode:
-      received.drive_mode === undefined ? null : received.drive_mode,
+    drive_mode: received.drive_mode === undefined ? null : received.drive_mode,
     vehicle:
       received.vehicle === undefined || received.vehicle === null
         ? null
@@ -235,21 +249,10 @@ export async function loadRegistrationForm(
     form_version: number(received.form_version) ? received.form_version : 1,
     expires_at: str(received.expires_at) ? received.expires_at : "",
     reason: received.reason === undefined ? null : received.reason,
-    fields: received.fields
-      .filter((item) => !(record(item) && item.enabled === false))
-      .map((item) =>
-        record(item)
-          ? {
-              ...item,
-              options: Array.isArray(item.options) ? item.options : [],
-              expiry:
-                typeof item.expiry === "boolean" ? item.expiry : false,
-              ...(item.validation === null
-                ? { validation: undefined }
-                : {}),
-            }
-          : item,
-      ),
+    fields: normalizeFieldList(received.fields),
+    ...(Array.isArray(received.vehicle_fields)
+      ? { vehicle_fields: normalizeFieldList(received.vehicle_fields) }
+      : {}),
     answers: Object.fromEntries(
       Object.entries(received.answers).filter(
         ([key, val]) =>
@@ -276,6 +279,30 @@ export async function loadVehicleOptions(
   return normalized ?? invalid();
 }
 
+export async function saveRegistrationVehicle(
+  token: string,
+  vehicle: Vehicle,
+): Promise<SaveVehicleResponse> {
+  const result = await _makeAxiosPostRequest(
+    ENDPOINTS.DRIVER_REGISTRATION.VEHICLE,
+    { token, vehicle },
+    AUTH_REQUEST,
+  );
+  if (
+    !record(result) ||
+    (result.drive_mode !== undefined &&
+      result.drive_mode !== "fleet_partner" &&
+      result.drive_mode !== "own_vehicle") ||
+    (result.vehicle !== undefined && !record(result.vehicle))
+  ) {
+    return invalid();
+  }
+  return {
+    ...(result.drive_mode ? { drive_mode: result.drive_mode } : {}),
+    ...(record(result.vehicle) ? { vehicle: result.vehicle } : {}),
+  };
+}
+
 export async function submitRegistration(
   payload: SubmitPayload,
 ): Promise<SubmitResponse> {
@@ -299,6 +326,7 @@ export async function submitRegistration(
     },
     AUTH_REQUEST,
   );
+  console.log("submit registration response:", result);
 
   if (
     !record(result) ||
@@ -338,11 +366,15 @@ export async function loginDriver(
   email: string,
   password: string,
 ): Promise<DriverLoginResponse> {
+  console.log("login driver request:", email, password);
+
   const result = await _makeAxiosPostRequest(
     ENDPOINTS.DRIVER_AUTH.LOGIN,
     { email, password },
     AUTH_REQUEST,
   );
+  console.log("login driver response:", result);
+
   if (
     !record(result) ||
     !text(result.session) ||
@@ -419,10 +451,10 @@ async function uploadViaNativeUriFetch(
       typeof errObj.message === "string"
         ? errObj.message
         : record(parsed) && typeof parsed.message === "string"
-          ? parsed.message
-          : record(parsed) && typeof parsed.error === "string"
-            ? parsed.error
-            : "";
+        ? parsed.message
+        : record(parsed) && typeof parsed.error === "string"
+        ? parsed.error
+        : "";
     throw new DriverApiError(
       fallbackRes.status,
       typeof errObj.code === "string" ? errObj.code : "request_failed",
@@ -470,7 +502,8 @@ export async function uploadRegistrationFile(
     if (blob) {
       if (!Number.isFinite(blob.size) || blob.size <= 0)
         throw new DriverApiError(400, "invalid_file");
-      if (blob.size > MAX_BYTES) throw new DriverApiError(413, "file_too_large");
+      if (blob.size > MAX_BYTES)
+        throw new DriverApiError(413, "file_too_large");
     }
     const rawBody: Blob | { uri: string } = blob ?? { uri: selected.uri };
     let result: unknown;
@@ -500,10 +533,10 @@ export async function uploadRegistrationFile(
       ? text(result.name)
         ? result.name
         : record(result.file) && text(result.file.name)
-          ? result.file.name
-          : text(result.filename)
-            ? result.filename
-            : ""
+        ? result.file.name
+        : text(result.filename)
+        ? result.filename
+        : ""
       : "";
     if (!uploadedName) return invalid();
     return { name: uploadedName };
@@ -516,6 +549,7 @@ export async function uploadRegistrationFile(
     throw failure;
   } finally {
     // React Native exposes close(); browser/Jest Blob does not.
-    if (blob && "close" in blob && typeof blob.close === "function") blob.close();
+    if (blob && "close" in blob && typeof blob.close === "function")
+      blob.close();
   }
 }

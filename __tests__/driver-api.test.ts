@@ -1,6 +1,7 @@
 import { driverClient, driverRequest, parseRetryAfter } from '@/service/rest/driverClient';
 import { _makeAxiosGetRequest, _makeAxiosPostRequest, client } from '@/service/rest';
 import { ENDPOINTS } from '@/service/config';
+import { logoutDriverSession } from '@/service/rest/account';
 import { AxiosError } from 'axios';
 import { clearDriverSession, getDriverSessionToken } from '@/service/driverSession';
 import {
@@ -8,6 +9,7 @@ import {
   loadRegistrationForm,
   loadVehicleOptions,
   loginDriver,
+  saveRegistrationVehicle,
   sendEmailCode,
   setRegistrationDriveMode,
   setRegistrationPassword,
@@ -49,6 +51,21 @@ beforeEach(() => {
   };
 });
 afterEach(() => { driverClient.defaults.adapter = originalAdapter; jest.restoreAllMocks(); jest.useRealTimers(); });
+
+it('driver logout posts the session and workspace and accepts 204', async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(logoutDriverSession()).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-auth/logout', expect.objectContaining({
+    method: 'POST',
+    headers: expect.objectContaining({ Authorization: 'Bearer login-session', 'X-Uniride-Workspace': 'uniride' }),
+  }));
+});
+
+it('driver logout rejects server failures without clearing the session', async () => {
+  fetchMock.mockResolvedValueOnce(respond({ error: { code: 'unavailable' } }, 503));
+  await expect(logoutDriverSession()).rejects.toMatchObject({ status: 503 });
+  expect(clearDriverSession).not.toHaveBeenCalled();
+});
 
 it('shared GET helper and getDriverProfile use driver session and return body', async () => {
   fetchMock
@@ -417,4 +434,47 @@ it('normalizes vehicle options without optional capacities or fuel_types and pre
   await expect(loadVehicleOptions('token')).rejects.toMatchObject({
     status: 400, code: 'bad_request', message: 'Vehicle catalog unavailable.',
   });
+});
+
+it('saves vehicle via /driver-registration/vehicle and loads form with vehicle.answers and vehicle_fields', async () => {
+  fetchMock.mockResolvedValueOnce(respond({
+    drive_mode: 'own_vehicle',
+    vehicle: { model_name: 'City', brand_name: 'Honda', category_name: 'Sedan', registration_number: 'RJ14AB1234' },
+  }));
+  await expect(saveRegistrationVehicle('registration-token', {
+    model_id: 'm1', category_id: 'c1', fuel_type_id: 'f1', year: 2022,
+    registration_number: 'RJ14AB1234', colour: 'White',
+    answers: { vehicle_registration_certificate_rc: { name: 'rc.pdf' } },
+  })).resolves.toEqual({
+    drive_mode: 'own_vehicle',
+    vehicle: { model_name: 'City', brand_name: 'Honda', category_name: 'Sedan', registration_number: 'RJ14AB1234' },
+  });
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/vehicle', expect.objectContaining({
+    method: 'POST',
+    body: JSON.stringify({
+      token: 'registration-token',
+      vehicle: {
+        model_id: 'm1', category_id: 'c1', fuel_type_id: 'f1', year: 2022,
+        registration_number: 'RJ14AB1234', colour: 'White',
+        answers: { vehicle_registration_certificate_rc: { name: 'rc.pdf' } },
+      },
+    }),
+  }));
+
+  fetchMock.mockResolvedValueOnce(respond({
+    ...formBody,
+    drive_mode: 'own_vehicle',
+    vehicle: {
+      model_id: 'm1', category_id: 'c1', fuel_type_id: 'f1', year: 2022,
+      registration_number: 'RJ14AB1234', colour: 'White',
+      answers: { vehicle_photo_front: { name: 'front.jpg' } },
+    },
+    fields: [nameField],
+    vehicle_fields: [{ key: 'vehicle_photo_front', label: 'Front', type: 'file', required: true, enabled: true, options: [], expiry: false }],
+    answers: { first_name: 'Ravi' },
+  }));
+  const loaded = await loadRegistrationForm('registration-token');
+  expect(loaded.vehicle?.category_id).toBe('c1');
+  expect(loaded.vehicle?.answers).toEqual({ vehicle_photo_front: { name: 'front.jpg' } });
+  expect(loaded.vehicle_fields?.map(f => f.key)).toEqual(['vehicle_photo_front']);
 });

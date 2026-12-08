@@ -87,7 +87,7 @@ export async function driverRequest<T = unknown>(path: string, options: Options 
                   : '';
         throw new DriverApiError(response.status, code, message, retryAfter);
       }
-      if (typeof data === 'string') throw new DriverApiError(response.status, 'invalid_response');
+      if (response.status !== 204 && typeof data === 'string') throw new DriverApiError(response.status, 'invalid_response');
       // Endpoint adapters validate their own response schema before exposing it.
       return data;
     };

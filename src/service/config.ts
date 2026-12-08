@@ -27,6 +27,7 @@ export const DRIVER_WORKSPACE = (UNIRIDE_WORKSPACE ?? 'uniride').trim().toLowerC
 export const ENDPOINTS = {
   DRIVER_AUTH: {
     LOGIN: '/driver-auth/login',
+    LOGOUT: '/driver-auth/logout',
   },
   DRIVER: {
     ME: '/driver/me',
@@ -40,6 +41,7 @@ export const ENDPOINTS = {
     DRIVE_MODE: '/driver-registration/drive-mode',
     INVITATION_CODE: '/driver-registration/invitation-code',
     VEHICLE_OPTIONS: '/driver-registration/vehicle-options',
+    VEHICLE: '/driver-registration/vehicle',
     FORM: '/driver-registration/form',
     FILES: '/driver-registration/files',
     SUBMIT: '/driver-registration/submit',

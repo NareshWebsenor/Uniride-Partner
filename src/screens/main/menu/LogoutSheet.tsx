@@ -9,6 +9,7 @@ import { useDriverOnboardingStore } from "@/store/driverOnboardingStore";
 import { logger } from "@/utils/logger";
 import { fSize } from "@/utils/responsive.utils";
 import { clearDriverSession } from '@/service/driverSession';
+import { logoutDriverSession } from '@/service/rest/account';
 
 export default function LogoutSheet({
   visible,
@@ -26,7 +27,7 @@ export default function LogoutSheet({
   return (
     <BottomSheet
       visible={visible}
-      onClose={onClose}
+      onClose={() => { if (!leaving.current) onClose(); }}
       showCloseButton={false}
       edgeToEdge
     >
@@ -43,19 +44,21 @@ export default function LogoutSheet({
           leaving.current = true;
           setBusy(true); setError(false);
           try {
-            useDriverOnboardingStore.getState().clear();
+            await logoutDriverSession();
             await clearDriverSession();
+            useDriverOnboardingStore.getState().clear();
             logger.info('driver_session.logged_out', { scope: 'auth' });
             onClose();
             navigation.reset({ index: 0, routes: [{ name: 'LoginScreen', params: { register: false } }] });
           } catch {
+            logger.warn('driver_logout.failed', { scope: 'auth' });
             leaving.current = false;
             setError(true);
           } finally { setBusy(false); }
         }}
       />
-      {error ? <Text tone="error">{t('driverRegistration.storageFailed')}</Text> : null}
-      <Button title={t("ui.cancel")} variant="secondary" onPress={onClose} />
+      {error ? <Text tone="error" accessibilityRole="alert">{t('ride.auth.logoutError')}</Text> : null}
+      <Button title={t("ui.cancel")} variant="secondary" disabled={busy} onPress={() => { if (!leaving.current) onClose(); }} />
     </BottomSheet>
   );
 }

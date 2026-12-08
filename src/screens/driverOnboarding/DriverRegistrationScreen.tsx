@@ -115,9 +115,11 @@ export default function DriverRegistrationScreen() {
   const continueLabel =
     flow.step === 'hub'
       ? t('driverOnboarding.submitApplication')
-      : flow.step === 'review'
-        ? t('driverRegistration.submit')
-        : t('driverOnboarding.continue');
+      : flow.step === 'vehicleFields'
+        ? t('driverOnboarding.submit')
+        : flow.step === 'review'
+          ? t('driverRegistration.submit')
+          : t('driverOnboarding.continue');
 
   const checklistRows = [
     {
@@ -364,6 +366,7 @@ export default function DriverRegistrationScreen() {
               answers={flow.draft.answers}
               onAnswerChange={flow.updateAnswer}
               fieldErrors={flow.fieldErrors}
+              vehicleFields={flow.vehicleFields}
               showCatalogDropdowns={false}
               onApiError={flow.onApiError}
               onBusyChange={flow.onBusyChange}

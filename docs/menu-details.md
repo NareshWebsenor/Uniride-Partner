@@ -59,10 +59,12 @@ auth, document verification, push delivery aur support backend abhi preview/defe
 - Safety uses product-requested `123` with `tel:` system dialer, no automatic call
   or claim about country/provider. Missing phone app shows an error. Contact add,
   support and trip-share services are pending; safety tips opens local copy.
-- Logout sheet: red confirmation + Cancel; backdrop, Android Back and accessibility
-  escape dismiss. Confirm clears current preview draft and resets to Login, so
-  Back cannot reopen Menu. Display/alert preferences survive logout. Active auth
-  creates no remote session; deferred legacy session logout is not called.
+- Logout sheet: confirmation calls `POST /v1/driver-auth/logout` with the current
+  Bearer session and `X-Uniride-Workspace: uniride`. Success clears the secure
+  session and preview draft, then resets to Login/Register (Login selected).
+  Back cannot reopen Menu. Display/alert preferences survive logout. While pending,
+  repeated confirmation and dismissal are blocked. API failures show a translated
+  retry error; existing expired-session/401 handling still revokes invalid sessions.
 - Shared Modal measures its own native safe area: tab content intentionally owns
   zero bottom inset, but a bottom sheet needs the actual modal-window inset.
 

@@ -102,7 +102,8 @@ export async function beginRegistrationDraft(form: RegistrationForm) {
     previous.revision === revision && previous.status === 'editing';
   useRegistrationStore.setState({ draft: reusable ? previous : {
     applicationId: form.application_id, email: form.email, revision,
-    answers: form.answers, driveMode: form.drive_mode, vehicle: null, status: 'editing',
+    answers: { ...(form.vehicle?.answers ?? {}), ...form.answers },
+    driveMode: form.drive_mode, vehicle: null, status: 'editing',
   } });
   await persistDraft();
 }

@@ -33,6 +33,7 @@ jest.mock('@/service/driverSession', () => ({
 jest.mock('@/service/rest/auth', () => ({
   loadRegistrationForm: jest.fn(),
   loadVehicleOptions: jest.fn(),
+  saveRegistrationVehicle: jest.fn(),
   setRegistrationDriveMode: jest.fn(),
   verifyInvitationCode: jest.fn(),
   submitRegistration: jest.fn(),
@@ -167,19 +168,20 @@ test('renders OnboardingChoiceCards and opens Welcome, Partner hub for own_vehic
     tree.root.findAllByProps({ testID: 'vehicle-model-m1' })[0].props.onPress(),
   );
   await act(async () => continueBtn().props.onPress());
-  expect(JSON.stringify(tree.toJSON())).toContain('Select fuel type');
-
-  await act(async () =>
-    tree.root.findAllByProps({ testID: 'vehicle-fuel-f1' })[0].props.onPress(),
-  );
-  await act(async () => continueBtn().props.onPress());
   expect(JSON.stringify(tree.toJSON())).toContain('Select vehicle category');
 
   await act(async () =>
     tree.root.findAllByProps({ testID: 'vehicle-category-c1' })[0].props.onPress(),
   );
   await act(async () => continueBtn().props.onPress());
+  expect(JSON.stringify(tree.toJSON())).toContain('Select fuel type');
+
+  await act(async () =>
+    tree.root.findAllByProps({ testID: 'vehicle-fuel-f1' })[0].props.onPress(),
+  );
+  await act(async () => continueBtn().props.onPress());
   expect(JSON.stringify(tree.toJSON())).toContain('Vehicle details & documents');
+  expect(continueBtn().props.title).toBe('Submit');
 
   await act(async () => tree.unmount());
 });

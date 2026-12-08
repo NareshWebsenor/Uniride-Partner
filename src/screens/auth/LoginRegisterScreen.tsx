@@ -23,7 +23,6 @@ export default function AuthEntry({
   onChange,
   onRegister,
   onLogin,
-  onUnavailable,
   register,
   onModeChange,
   busy = false,
@@ -156,16 +155,6 @@ export default function AuthEntry({
             onPress={continueFlow}
             style={register ? styles.registerAction : styles.loginAction}
           />
-          <View style={styles.customerSpace} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('partnerAuth.bookRide')}
-            onPress={onUnavailable}
-            style={styles.customer}
-          >
-            <Text>{t('partnerAuth.customer')}</Text>
-            <Text style={styles.bookRideLink}>{t('partnerAuth.bookRide')}</Text>
-          </Pressable>
         </View>
       </KeyboardAwareScrollView>
     </>
@@ -251,7 +240,6 @@ const createStyle = (theme: themeType) =>
       color: theme.onPrimary,
     },
     forgotLink: { fontSize: fSize(1.5), color: theme.brandLink },
-    bookRideLink: { color: theme.brandLink },
     divider: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -263,17 +251,6 @@ const createStyle = (theme: themeType) =>
       height: StyleSheet.hairlineWidth,
       backgroundColor: theme.border,
     },
-    customer: {
-      borderColor: theme.border,
-      minHeight: Math.max(48, hp('7%')),
-      borderWidth: 1,
-      borderRadius: wp('3%'),
-      padding: wp('2%'),
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: wp('1%'),
-    },
-    customerSpace: { height: hp('3%') },
     linkButton: { minHeight: Math.max(48, hp('6%')), justifyContent: 'center' },
     small: { fontSize: fSize(1.5) },
     input: { minHeight: Math.max(48, hp('7%')) },

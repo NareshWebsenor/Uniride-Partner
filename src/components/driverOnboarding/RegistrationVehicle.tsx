@@ -6,6 +6,7 @@ import type {
   Answer,
   Answers,
   FileAnswer,
+  RegistrationField,
   VehicleDraft,
   VehicleOptions,
 } from '@/interface/driverRegistration.type';
@@ -22,6 +23,7 @@ type Props = {
   answers?: Answers;
   onAnswerChange?: (key: string, value: Answer | undefined) => void;
   fieldErrors?: Record<string, string>;
+  vehicleFields?: RegistrationField[];
   showCatalogDropdowns?: boolean;
   onApiError: (error: unknown) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -37,6 +39,7 @@ export default function RegistrationVehicle({
   answers = {},
   onAnswerChange,
   fieldErrors = {},
+  vehicleFields,
   showCatalogDropdowns = true,
   onApiError,
   onBusyChange,
@@ -58,7 +61,8 @@ export default function RegistrationVehicle({
     else delete documents[key];
     update({ documents });
   };
-  const hasDynamicFields = Boolean(options.fields?.length && onAnswerChange);
+  const dynamicFields = vehicleFields?.length ? vehicleFields : options.fields;
+  const hasDynamicFields = Boolean(dynamicFields?.length && onAnswerChange);
   return (
     <View style={styles.fields} testID="registration-vehicle">
       {showCatalogDropdowns ? (
@@ -164,9 +168,9 @@ export default function RegistrationVehicle({
         editable={!disabled}
         error={errors.colour}
       />
-      {hasDynamicFields ? (
+      {hasDynamicFields && dynamicFields ? (
         <RegistrationFields
-          fields={options.fields!}
+          fields={dynamicFields}
           answers={answers}
           email=""
           token={token}

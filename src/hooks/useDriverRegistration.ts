@@ -11,6 +11,7 @@ import {
 import {
   loadRegistrationForm,
   loadVehicleOptions,
+  saveRegistrationVehicle,
   setRegistrationDriveMode,
   submitRegistration,
   verifyInvitationCode,
@@ -25,6 +26,7 @@ import { cleanAnswers, validateAnswers } from '@/utils/registrationValidation';
 import {
   buildVehicle,
   emptyVehicleDraft,
+  resolveVehicleFields,
   validateVehicle,
   vehicleToDraft,
 } from '@/utils/registrationVehicle';
@@ -64,6 +66,7 @@ export function useDriverRegistration() {
   const [step, setStep] = useState<RegistrationStep>('mode');
   const [invitationCode, setInvitationCode] = useState('');
   const [profileSaved, setProfileSaved] = useState(false);
+  const [vehicleSaved, setVehicleSaved] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploads, setUploads] = useState(0);
@@ -137,6 +140,7 @@ export function useDriverRegistration() {
     await beginRegistrationDraft(response);
     if (!active.current) return;
     setForm(response);
+    if (response.vehicle) setVehicleSaved(true);
     const hasPrefilledProfile =
       Object.keys(response.answers).length > 0 &&
       Object.keys(
@@ -309,12 +313,16 @@ export function useDriverRegistration() {
   );
   const hasFuelOptions = Boolean(selectedModel?.fuel_types.length);
   const hasCategories = Boolean(options?.categories?.length);
+  const vehicleFields = resolveVehicleFields(options, form);
 
   const vehicleDone = Boolean(
     draft?.driveMode === 'own_vehicle' &&
+      vehicleSaved &&
       draft.vehicle &&
       options &&
-      Object.keys(validateVehicle(draft.vehicle, options, draft.answers)).length === 0,
+      Object.keys(
+        validateVehicle(draft.vehicle, options, draft.answers, vehicleFields),
+      ).length === 0,
   );
   const profileDone = Boolean(
     form &&
@@ -422,22 +430,27 @@ export function useDriverRegistration() {
       if (draft.vehicle?.brand_id) setStep('vehicleModel');
     } else if (step === 'vehicleModel') {
       if (!draft.vehicle?.model_id) return;
-      if (hasFuelOptions) setStep('vehicleFuel');
-      else if (hasCategories) setStep('vehicleCategory');
-      else setStep('vehicleFields');
-    } else if (step === 'vehicleFuel') {
-      if (hasFuelOptions && !draft.vehicle?.fuel_type_id) return;
       if (hasCategories) setStep('vehicleCategory');
+      else if (hasFuelOptions) setStep('vehicleFuel');
       else setStep('vehicleFields');
     } else if (step === 'vehicleCategory') {
       if (hasCategories && !draft.vehicle?.category_id) return;
+      if (hasFuelOptions) setStep('vehicleFuel');
+      else setStep('vehicleFields');
+    } else if (step === 'vehicleFuel') {
+      if (hasFuelOptions && !draft.vehicle?.fuel_type_id) return;
       setStep('vehicleFields');
     } else if (step === 'vehicleFields' && draft.vehicle && options) {
-      const errors = validateVehicle(draft.vehicle, options, draft.answers);
-      const vehicleFieldKeys = new Set(options.fields?.map(f => f.key) ?? []);
+      const errors = validateVehicle(
+        draft.vehicle,
+        options,
+        draft.answers,
+        vehicleFields,
+      );
+      const vehicleFieldKeys = new Set(vehicleFields.map(f => f.key));
       const nextVehicleErrors: Record<string, string> = {};
       const nextFieldErrors: Record<string, string> = { ...fieldErrors };
-      for (const field of options.fields ?? []) {
+      for (const field of vehicleFields) {
         delete nextFieldErrors[field.key];
       }
       for (const [key, msg] of Object.entries(errors)) {
@@ -447,7 +460,18 @@ export function useDriverRegistration() {
       setVehicleErrors(nextVehicleErrors);
       setFieldErrors(nextFieldErrors);
       if (Object.keys(errors).length) return;
-      setStep('hub');
+      const vehiclePayload = buildVehicle(
+        draft.vehicle,
+        options,
+        draft.answers,
+        vehicleFields,
+      );
+      void run(async () => {
+        await saveRegistrationVehicle(credential.token, vehiclePayload);
+        if (!active.current) return;
+        setVehicleSaved(true);
+        setStep('hub');
+      });
     } else if (step === 'form') {
       const errors = validateAnswers(form.fields, draft.answers, form.email);
       setFieldErrors(errors);
@@ -474,8 +498,9 @@ export function useDriverRegistration() {
           draft.vehicle,
           options,
           draft.answers,
+          vehicleFields,
         );
-        if (Object.keys(invalidVehicle).length) {
+        if (Object.keys(invalidVehicle).length || !vehicleSaved) {
           setVehicleErrors(invalidVehicle);
           setStep('vehicleFields');
           return;
@@ -485,14 +510,10 @@ export function useDriverRegistration() {
         setError(t('driverRegistration.acceptTermsRequired'));
         return;
       }
-      const allFields = [...form.fields, ...(options?.fields ?? [])];
       void run(async () => {
         const response = await submitRegistration({
           token: credential.token,
-          answers: cleanAnswers(allFields, draft.answers, form.email),
-          ...(draft.driveMode === 'own_vehicle' && draft.vehicle
-            ? { vehicle: buildVehicle(draft.vehicle, options, draft.answers) }
-            : {}),
+          answers: cleanAnswers(form.fields, draft.answers, form.email),
           accept_terms: true,
         });
         // Save terminal state before deleting the consumed credential for crash recovery.
@@ -529,13 +550,13 @@ export function useDriverRegistration() {
       setStep('vehicleType');
     } else if (step === 'vehicleModel') {
       setStep('vehicleBrand');
-    } else if (step === 'vehicleFuel') {
-      setStep('vehicleModel');
     } else if (step === 'vehicleCategory') {
-      setStep(hasFuelOptions ? 'vehicleFuel' : 'vehicleModel');
+      setStep('vehicleModel');
+    } else if (step === 'vehicleFuel') {
+      setStep(hasCategories ? 'vehicleCategory' : 'vehicleModel');
     } else if (step === 'vehicleFields') {
-      if (hasCategories) setStep('vehicleCategory');
-      else if (hasFuelOptions) setStep('vehicleFuel');
+      if (hasFuelOptions) setStep('vehicleFuel');
+      else if (hasCategories) setStep('vehicleCategory');
       else setStep('vehicleModel');
     } else if (step === 'form') {
       if (draft?.driveMode === 'own_vehicle') setStep('hub');
@@ -561,6 +582,7 @@ export function useDriverRegistration() {
     form,
     draft,
     options,
+    vehicleFields,
     step,
     vehicleDone,
     profileDone,
