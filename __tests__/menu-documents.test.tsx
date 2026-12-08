@@ -1,3 +1,4 @@
+import { useRegistrationStore } from '@/store/registrationStore';
 import React from "react";
 import Renderer, { act } from "react-test-renderer";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -42,6 +43,7 @@ function upload(kind: DocumentKind) {
 let tree: Renderer.ReactTestRenderer | undefined;
 beforeEach(async () => {
   jest.clearAllMocks();
+  useRegistrationStore.setState({ draft: null });
   store.getState().start("Test");
   await i18n.changeLanguage("en");
 });
@@ -174,4 +176,17 @@ test("vehicle screen reflects selected identity and live document edits", async 
       .findAllByType(Button)
       .some((node) => node.props.testID === "view-insurance")
   ).toBe(true);
+});
+
+test('submitted registration documents display Pending using actual field labels', async () => {
+  useRegistrationStore.setState({ draft: {
+    applicationId: 'app', email: 'test@example.invalid', status: 'pending_review',
+    revision: '', answers: {}, driveMode: null, vehicle: null, services: [], driverType: null,
+    summary: { name: 'Test', documents: [{ key: 'government_id_file', label: 'Government ID upload', uploaded: true }] },
+  } });
+  await mount(<MyDocumentsScreen />);
+  const rendered = JSON.stringify(tree?.toJSON());
+  expect(rendered).toContain('Government ID upload');
+  expect(rendered).toContain('Pending');
+  expect(rendered).not.toContain('Verified');
 });

@@ -29,7 +29,7 @@ export default function DocumentCard({
   const needsUpdate = status === "expired" || status === "expiring";
   const statusColor =
     status === "uploaded"
-      ? colors.success
+      ? colors.warning
       : status === "expiring"
       ? colors.warning
       : colors.error;
@@ -52,7 +52,7 @@ export default function DocumentCard({
             style={[styles.badge, { backgroundColor: colors.surfaceRaised }]}
           >
             <Text style={[styles.status, { color: statusColor }]}>
-              {t(`menuDocuments.${status}`)}
+              {t(status === "uploaded" ? "menuDocuments.pending" : `menuDocuments.${status}`)}
             </Text>
           </View>
           {status === "uploaded" ? (

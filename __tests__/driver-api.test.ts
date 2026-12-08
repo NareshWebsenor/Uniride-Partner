@@ -17,7 +17,7 @@ import {
   submitRegistration,
   uploadRegistrationFile,
   verifyEmailCode,
-  verifyInvitationCode,
+  saveRegistrationPreferences,
   verifyRegistrationPhone,
 } from '@/service/rest/auth';
 
@@ -85,12 +85,13 @@ it('shared GET helper and getDriverProfile use driver session and return body', 
   expect(fetchMock).toHaveBeenLastCalledWith('https://driver.example/v1/driver/me?search=a%26b', expect.anything());
 });
 
-it('form stays POST and public when called through the shared helper', async () => {
+it('driver fields uses invitation GET without body or login bearer', async () => {
   fetchMock.mockResolvedValue(respond({ ...formBody, fields: [nameField], answers: {} }));
   const legacyPost = jest.spyOn(client, 'post');
   await loadRegistrationForm('registration-token');
-  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/form', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ token: 'registration-token' }),
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/driver-fields', expect.objectContaining({
+    method: 'GET', body: undefined,
+    headers: expect.objectContaining({ 'X-Driver-Invitation': 'registration-token', 'X-Uniride-Workspace': 'uniride' }),
   }));
   expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
   expect(getDriverSessionToken).not.toHaveBeenCalled();
@@ -112,7 +113,7 @@ it('maps Axios native timeout to the existing driver error contract', async () =
 it('caller cancellation aborts the Axios request without waiting for timeout', async () => {
   fetchMock.mockImplementation(() => new Promise(() => {}));
   const controller = new AbortController();
-  const pending = expect(_makeAxiosPostRequest(ENDPOINTS.DRIVER_REGISTRATION.FORM, { token: 'token' }, {
+  const pending = expect(_makeAxiosPostRequest(ENDPOINTS.DRIVER_REGISTRATION.DRIVER_FIELDS, { token: 'token' }, {
     api: 'driver', signal: controller.signal,
   })).rejects.toMatchObject({ code: 'aborted' });
   controller.abort();
@@ -150,22 +151,41 @@ it.each([null, {}, { phone: '+919812345678', phone_verified: false }])('rejects 
   await expect(verifyRegistrationPhone('registration-token', '4821')).rejects.toMatchObject({ code: 'invalid_response' });
 });
 
-it('drive-mode and invitation-code endpoints send token and validate responses', async () => {
-  fetchMock.mockResolvedValueOnce(respond({ invitation_code_required: true }));
+it('drive-mode accepts the December response without invitation flags', async () => {
+  fetchMock.mockResolvedValueOnce(respond({ drive_mode: 'fleet_partner' }));
   await expect(setRegistrationDriveMode('registration-token', 'fleet_partner')).resolves.toEqual({
-    invitation_code_required: true,
+    drive_mode: 'fleet_partner',
   });
   expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/drive-mode', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ token: 'registration-token', drive_mode: 'fleet_partner' }),
+    headers: expect.objectContaining({ 'X-Uniride-Workspace': 'uniride' }),
   }));
+});
 
-  fetchMock.mockResolvedValueOnce(respond({ invitation_code_accepted: true }));
-  await expect(verifyInvitationCode('registration-token', '123456')).resolves.toEqual({
-    invitation_code_accepted: true,
-  });
-  expect(fetchMock).toHaveBeenLastCalledWith('https://driver.example/v1/driver-registration/invitation-code', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ token: 'registration-token', code: '123456' }),
+it.each([{}, { invitation_code_required: true }, { drive_mode: 'independent' }])('rejects invalid drive-mode response %o', async body => {
+  fetchMock.mockResolvedValueOnce(respond(body));
+  await expect(setRegistrationDriveMode('token', 'fleet_partner')).rejects.toMatchObject({ code: 'invalid_response' });
+});
+
+it('saves both service preferences with work preference and workspace, without bearer', async () => {
+  const response = { preferred_services: ['ride', 'chauffeur'], preferred_driver_type: 'freelance' };
+  fetchMock.mockResolvedValueOnce(respond(response));
+  await expect(saveRegistrationPreferences('registration-token', ['ride', 'chauffeur'], 'freelance')).resolves.toEqual(response);
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/preferences', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ token: 'registration-token', services: ['ride', 'chauffeur'], driver_type: 'freelance' }),
+    headers: expect.objectContaining({ 'Content-Type': 'application/json', 'X-Uniride-Workspace': 'uniride' }),
   }));
+  expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
+});
+
+it.each([
+  {}, { preferred_services: [], preferred_driver_type: 'salary' },
+  { preferred_services: ['delivery'], preferred_driver_type: 'salary' },
+  { preferred_services: ['ride', 'ride'], preferred_driver_type: 'salary' },
+  { preferred_services: ['ride'], preferred_driver_type: 'staff' },
+])('rejects malformed preference response %o', async body => {
+  fetchMock.mockResolvedValueOnce(respond(body));
+  await expect(saveRegistrationPreferences('token', ['ride'], 'salary')).rejects.toMatchObject({ code: 'invalid_response' });
 });
 
 it('password endpoint sends only token and password with workspace, without login bearer', async () => {
@@ -184,12 +204,12 @@ it.each([{ password_set: false }, {}, { password_set: 'true' }])('does not accep
 });
 
 it('submit excludes email, phone, and accept_terms from answers and sends accept_terms: true', async () => {
-  fetchMock.mockResolvedValue(respond({ state: 'pending_review' }));
+  fetchMock.mockResolvedValue(respond({ id: 'app', state: 'pending_review', fleet_required: false }));
   await expect(submitRegistration({
     token: 'token',
     answers: { first_name: 'Ravi', email: 'ravi@example.com', phone: '+919876543210', mobile_number: '9876543210', accept_terms: true },
     accept_terms: true,
-  })).resolves.toEqual({ state: 'pending_review' });
+  })).resolves.toEqual({ id: 'app', state: 'pending_review', fleet_required: false });
   expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
     token: 'token', answers: { first_name: 'Ravi' }, accept_terms: true,
   });
@@ -372,6 +392,7 @@ it('streams { uri } directly on React Native when reading the local blob fails',
 });
 
 const formBody = {
+  fleet_required: false, driver_fields_submitted: false,
   application_id: 'app', state: 'invited', source: 'self', email: 'test@example.com',
   driver_type: null, drive_mode: null, vehicle: null, form_version: 1,
   expires_at: '2030-01-01T00:00:00Z', reason: null,
@@ -396,7 +417,7 @@ it('fails closed on enabled unknown controls instead of silently submitting an i
 
 it('times out and aborts hung transport', async () => {
   jest.useFakeTimers(); fetchMock.mockImplementation(() => new Promise(() => {}));
-  const pending = expect(driverRequest('/driver-registration/form', { body: { token: 'token' } })).rejects.toMatchObject({ code: 'timeout' });
+  const pending = expect(driverRequest('/driver-registration/driver-fields', { body: { token: 'token' } })).rejects.toMatchObject({ code: 'timeout' });
   await jest.advanceTimersByTimeAsync(30000); await pending;
   expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
 });
@@ -408,73 +429,123 @@ it('handles network and non-JSON dependency failure without raw error leakage', 
   await expect(sendEmailCode({ email: 'driver@example.com' })).rejects.toMatchObject({ status: 503, message: '' });
 });
 
-it('normalizes vehicle options without optional capacities or fuel_types and preserves dynamic fields/categories', async () => {
-  fetchMock.mockResolvedValueOnce(respond({
-    fields: [
-      { key: 'vehicle_registration_certificate_rc', type: 'file', label: 'Vehicle registration certificate (RC)', expiry: false, enabled: true, options: [], required: true, validation: {} },
-      { key: 'insurance_expiry', type: 'date', label: 'Insurance expiry', expiry: false, enabled: true, options: [], required: true, validation: {} },
-    ],
-    categories: [{ category_id: 'cat-1', name: 'Sedan', booking_tier: 'regular', image_url: null }],
-    types: [{ type_id: 'car', name: 'Car' }],
-    brands: [{ brand_id: 'b1', type_id: 'car', name: 'Toyota' }],
-    models: [{ model_id: 'm1', brand_id: 'b1', type_id: 'car', name: 'Camry', passenger_capacity: null, luggage_capacity: null }],
-  }));
+const vehicleForm = [
+  { key: 'color', group: 'basic', label: 'Color', required: true, parts: [] },
+  { key: 'insurance', group: 'document', label: 'Insurance', required: true, parts: ['number', 'valid_until', 'file'] },
+];
+const vehicleOptionsBody = {
+  form: vehicleForm,
+  amenities: [{ amenity_id: 'ac', name: 'Air Conditioning', icon_url: null }],
+  categories: [{ category_id: 'cat-1', name: 'Sedan', booking_tier: 'regular', image_url: null }],
+  types: [{ type_id: 'car', name: 'Car' }],
+  brands: [{ brand_id: 'b1', type_id: 'car', name: 'Toyota' }],
+  models: [{ model_id: 'm1', brand_id: 'b1', type_id: 'car', name: 'Camry', passenger_capacity: null, luggage_capacity: null }],
+};
+
+it('normalizes catalog capacities and preserves the new form and amenities', async () => {
+  fetchMock.mockResolvedValueOnce(respond(vehicleOptionsBody));
   await expect(loadVehicleOptions('token')).resolves.toEqual({
-    fields: [
-      { key: 'vehicle_registration_certificate_rc', type: 'file', label: 'Vehicle registration certificate (RC)', expiry: false, enabled: true, options: [], required: true, validation: {} },
-      { key: 'insurance_expiry', type: 'date', label: 'Insurance expiry', expiry: false, enabled: true, options: [], required: true, validation: {} },
-    ],
-    categories: [{ category_id: 'cat-1', name: 'Sedan', booking_tier: 'regular', image_url: null }],
-    types: [{ type_id: 'car', name: 'Car' }],
-    brands: [{ brand_id: 'b1', type_id: 'car', name: 'Toyota' }],
+    ...vehicleOptionsBody,
     models: [{ model_id: 'm1', brand_id: 'b1', type_id: 'car', name: 'Camry', passenger_capacity: 0, luggage_capacity: 0, fuel_types: [] }],
   });
-
   fetchMock.mockResolvedValueOnce(respond({ code: 'bad_request', message: 'Vehicle catalog unavailable.' }, 400));
   await expect(loadVehicleOptions('token')).rejects.toMatchObject({
     status: 400, code: 'bad_request', message: 'Vehicle catalog unavailable.',
   });
 });
 
-it('saves vehicle via /driver-registration/vehicle and loads form with vehicle.answers and vehicle_fields', async () => {
-  fetchMock.mockResolvedValueOnce(respond({
-    drive_mode: 'own_vehicle',
-    vehicle: { model_name: 'City', brand_name: 'Honda', category_name: 'Sedan', registration_number: 'RJ14AB1234' },
-  }));
-  await expect(saveRegistrationVehicle('registration-token', {
+it('preserves an explicitly empty vehicle form and does not fall back to legacy fields', async () => {
+  fetchMock.mockResolvedValueOnce(respond({ ...vehicleOptionsBody, form: [], fields: [nameField], amenities: [], categories: [] }));
+  const result = await loadVehicleOptions('token');
+  expect(result.form).toEqual([]);
+  expect(result.amenities).toEqual([]);
+  expect(result.categories).toEqual([]);
+  expect(result).not.toHaveProperty('fields');
+});
+
+it.each([
+  { form: undefined, fields: [nameField] },
+  { form: [{ ...vehicleForm[0], group: 'unsupported' }] },
+  { form: [{ ...vehicleForm[1], parts: ['unsupported'] }] },
+  { form: [vehicleForm[0], vehicleForm[0]] },
+  { amenities: [{ amenity_id: 1, name: 'AC', icon_url: null }] },
+  { categories: [{ name: 'Missing ID' }] },
+])('rejects malformed vehicle schema without rendering an incomplete form %o', async patch => {
+  fetchMock.mockResolvedValueOnce(respond({ ...vehicleOptionsBody, ...patch }));
+  await expect(loadVehicleOptions('token')).rejects.toMatchObject({ code: 'invalid_response' });
+});
+
+it('saves the new nested vehicle payload and restores it separately from driver answers', async () => {
+  const vehicle = {
     model_id: 'm1', category_id: 'c1', fuel_type_id: 'f1', year: 2022,
     registration_number: 'RJ14AB1234', colour: 'White',
-    answers: { vehicle_registration_certificate_rc: { name: 'rc.pdf' } },
-  })).resolves.toEqual({
-    drive_mode: 'own_vehicle',
-    vehicle: { model_name: 'City', brand_name: 'Honda', category_name: 'Sedan', registration_number: 'RJ14AB1234' },
-  });
-  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/vehicle', expect.objectContaining({
-    method: 'POST',
-    body: JSON.stringify({
-      token: 'registration-token',
-      vehicle: {
-        model_id: 'm1', category_id: 'c1', fuel_type_id: 'f1', year: 2022,
-        registration_number: 'RJ14AB1234', colour: 'White',
-        answers: { vehicle_registration_certificate_rc: { name: 'rc.pdf' } },
-      },
-    }),
+    images: ['front.jpg'], amenity_ids: ['ac'], details: { vin: 'VIN123', current_km: 123 },
+    documents: { insurance: { number: 'POL-9', valid_until: '2030-01-01', file: 'insurance.pdf' } },
+  };
+  fetchMock.mockResolvedValueOnce(respond({ id: 'app', state: 'pending_review' }));
+  await expect(saveRegistrationVehicle('registration-token', vehicle)).resolves.toEqual({ id: 'app', state: 'pending_review' });
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/vehicle-fields/submit', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ token: 'registration-token', vehicle }),
+    headers: expect.objectContaining({ 'X-Uniride-Workspace': 'uniride' }),
   }));
-
   fetchMock.mockResolvedValueOnce(respond({
-    ...formBody,
-    drive_mode: 'own_vehicle',
-    vehicle: {
-      model_id: 'm1', category_id: 'c1', fuel_type_id: 'f1', year: 2022,
-      registration_number: 'RJ14AB1234', colour: 'White',
-      answers: { vehicle_photo_front: { name: 'front.jpg' } },
-    },
-    fields: [nameField],
-    vehicle_fields: [{ key: 'vehicle_photo_front', label: 'Front', type: 'file', required: true, enabled: true, options: [], expiry: false }],
+    ...formBody, drive_mode: 'own_vehicle', vehicle, fields: [nameField], vehicle_form: vehicleForm,
+    preferred_services: ['ride', 'chauffeur'], preferred_driver_type: 'freelance',
+    password_set: true, terms_accepted: false, phone_required: true, phone_verified: true,
     answers: { first_name: 'Ravi' },
   }));
   const loaded = await loadRegistrationForm('registration-token');
-  expect(loaded.vehicle?.category_id).toBe('c1');
-  expect(loaded.vehicle?.answers).toEqual({ vehicle_photo_front: { name: 'front.jpg' } });
-  expect(loaded.vehicle_fields?.map(f => f.key)).toEqual(['vehicle_photo_front']);
+  expect(loaded.vehicle).toEqual(vehicle);
+  expect(loaded.answers).toEqual({ first_name: 'Ravi' });
+  expect(loaded.vehicle_form).toEqual(vehicleForm);
+  expect(loaded.preferred_services).toEqual(['ride', 'chauffeur']);
+  expect(loaded.preferred_driver_type).toBe('freelance');
+  expect(loaded).toMatchObject({ password_set: true, terms_accepted: false, phone_required: true, phone_verified: true });
+});
+
+it('accepts a vehicle without optional admin fields and keeps an empty vehicle_form', async () => {
+  const vehicle = { model_id: 'm1', category_id: 'c1', registration_number: 'RJ14AB1234' };
+  fetchMock.mockResolvedValueOnce(respond({ ...formBody, vehicle, vehicle_form: [], fields: [], answers: {} }));
+  const loaded = await loadRegistrationForm('token');
+  expect(loaded.vehicle).toEqual(vehicle);
+  expect(loaded.vehicle_form).toEqual([]);
+});
+
+it.each([
+  { preferred_services: ['invalid'] }, { preferred_driver_type: 'invalid' },
+  { vehicle_form: [{ key: 'insurance', group: 'document', required: true, parts: ['file'] }] },
+  { vehicle: { model_id: 'm1', registration_number: 'RJ14AB1234' } },
+])('rejects malformed restored registration data %o', async patch => {
+  fetchMock.mockResolvedValueOnce(respond({ ...formBody, fields: [], answers: {}, ...patch }));
+  await expect(loadRegistrationForm('token')).rejects.toMatchObject({ code: 'invalid_response' });
+});
+
+it('normalizes fresh application null preferences to an empty service selection', async () => {
+  fetchMock.mockResolvedValueOnce(respond({ ...formBody, fields: [], answers: {}, preferred_services: null, preferred_driver_type: null }));
+  await expect(loadRegistrationForm('token')).resolves.toMatchObject({ preferred_services: [], preferred_driver_type: null });
+});
+
+it.each(['invited', 'changes_requested'] as const)('driver submit accepts own vehicle %s and preserves fleet_required', async state => {
+  fetchMock.mockResolvedValueOnce(respond({ id: 'app', state, fleet_required: true }));
+  await expect(submitRegistration({ token: 'token', answers: {}, accept_terms: true }))
+    .resolves.toEqual({ id: 'app', state, fleet_required: true });
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/driver-fields/submit',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ token: 'token', answers: {}, accept_terms: true }) }));
+});
+it.each([
+  { id: 'app', state: 'pending_review' },
+  { id: 'app', state: 'invited', fleet_required: false },
+  { id: 'app', state: 'pending_review', fleet_required: true },
+])('rejects ambiguous driver submission routing %o', async response => {
+  fetchMock.mockResolvedValueOnce(respond(response));
+  await expect(submitRegistration({ token: 'token', answers: {}, accept_terms: true })).rejects.toMatchObject({ code: 'invalid_response' });
+});
+it('vehicle fields uses invitation GET and sends neither body nor login bearer', async () => {
+  fetchMock.mockResolvedValueOnce(respond(vehicleOptionsBody));
+  await loadVehicleOptions('invitation');
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/vehicle-fields', expect.objectContaining({
+    method: 'GET', body: undefined,
+    headers: expect.objectContaining({ 'X-Driver-Invitation': 'invitation', 'X-Uniride-Workspace': 'uniride' }),
+  }));
+  expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
 });

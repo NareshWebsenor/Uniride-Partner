@@ -1,3 +1,5 @@
+import { useRegistrationStore } from '@/store/registrationStore';
+import { hasPendingApplication, PENDING_ROUTES } from '@/utils/driverAccess';
 import React, { useCallback, useEffect, useMemo } from "react";
 import { AppState } from "react-native";
 import { useAuthStore } from "@/store/authStore";
@@ -53,7 +55,8 @@ type ApplicationProps = {
 function AuthenticatedMainTabs() {
   const token = useAuthStore((state) => state.token);
   const expiry = useAuthStore((state) => state.sessionExpiresAt);
-  return token && expiry && expiry > Date.now() ? <MainTabs /> : null;
+  const status = useRegistrationStore(state => state.draft?.status);
+  return (token && expiry && expiry > Date.now()) || status === 'pending_review' || status === 'activation_pending' ? <MainTabs /> : null;
 }
 
 const PUBLIC_ROUTES = new Set([
@@ -68,6 +71,7 @@ const PUBLIC_ROUTES = new Set([
 export default function Application({ onRouteChange }: ApplicationProps) {
   const token = useAuthStore((state) => state.token);
   const expiresAt = useAuthStore((state) => state.sessionExpiresAt);
+  const applicationStatus = useRegistrationStore(state => state.draft?.status);
   const colors = useThemeStore((state) => state.themeColor);
   const mode = useThemeStore((state) => state.resolvedTheme);
   const navigationTheme = useMemo(
@@ -84,6 +88,7 @@ export default function Application({ onRouteChange }: ApplicationProps) {
     if (
       activeRoute &&
       !PUBLIC_ROUTES.has(activeRoute.name) &&
+      !(hasPendingApplication() && PENDING_ROUTES.has(activeRoute.name)) &&
       (!session.token ||
         !session.sessionExpiresAt ||
         session.sessionExpiresAt <= Date.now())
@@ -101,7 +106,9 @@ export default function Application({ onRouteChange }: ApplicationProps) {
     if (!token || !expiresAt) return;
     if (expiresAt > Date.now() && !useAuthStore.getState().driverProfile) {
       void getDriverProfile()
-        .then((profile) => useAuthStore.getState().setDriverProfile(profile))
+        .then((profile) => {
+          if (useAuthStore.getState().token === token) useAuthStore.getState().setDriverProfile(profile);
+        })
         .catch(() => undefined);
     }
     const expire = () => {
@@ -119,7 +126,7 @@ export default function Application({ onRouteChange }: ApplicationProps) {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [token, expiresAt, notifyProtectedRouteChange]);
+  }, [token, expiresAt, applicationStatus, notifyProtectedRouteChange]);
   return (
     <NavigationContainer
       ref={navigationRef}

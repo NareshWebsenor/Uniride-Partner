@@ -52,7 +52,7 @@ test('terminal status drops form/vehicle data and survives restart', async () =>
   useRegistrationStore.setState({ draft: null });
   await restoreRegistrationDraft();
   expect(useRegistrationStore.getState().draft).toEqual({ applicationId: 'application-1', email: form().email,
-    status: 'pending_review', revision: '', answers: {}, driveMode: null, vehicle: null });
+    status: 'pending_review', revision: '', answers: {}, driveMode: null, vehicle: null, services: [], driverType: null });
 });
 
 test('corrupt persisted draft fails closed with recoverable storage error', async () => {
@@ -69,4 +69,49 @@ test('failed storage writes preserve memory and expose error to form', async () 
   await beginRegistrationDraft(form());
   expect(useRegistrationStore.getState().draft?.answers.first_name).toBe('Server value');
   expect(useRegistrationStore.getState().storageError).toBe(true);
+});
+
+
+test('preferences persist across restart and Own clears a previous Staff choice', async () => {
+  await beginRegistrationDraft({ ...form(), drive_mode: 'fleet_partner', preferred_services: ['ride'], preferred_driver_type: 'salary' });
+  expect(useRegistrationStore.getState().draft?.driverType).toBe('salary');
+  useRegistrationStore.getState().setServices(['ride', 'chauffeur']);
+  await restoreRegistrationDraft();
+  expect(useRegistrationStore.getState().draft?.services).toEqual(['ride', 'chauffeur']);
+  useRegistrationStore.getState().setDriveMode('own_vehicle');
+  await restoreRegistrationDraft();
+  expect(useRegistrationStore.getState().draft?.driverType).toBeNull();
+});
+
+test('saving server mode/preferences/vehicle does not discard in-progress driver answers', async () => {
+  const initial = form();
+  await beginRegistrationDraft(initial);
+  useRegistrationStore.getState().updateAnswer('first_name', 'Unsaved driver form');
+  useRegistrationStore.getState().setDriveMode('own_vehicle');
+  useRegistrationStore.getState().setServices(['chauffeur']);
+  useRegistrationStore.getState().setDriverType('freelance');
+  await beginRegistrationDraft({ ...initial, drive_mode: 'own_vehicle', preferred_services: ['chauffeur'], preferred_driver_type: 'freelance',
+    vehicle: { model_id: 'model', category_id: 'sedan', registration_number: 'RJ14AB1234' } });
+  expect(useRegistrationStore.getState().draft?.answers.first_name).toBe('Unsaved driver form');
+  expect(useRegistrationStore.getState().draft?.services).toEqual(['chauffeur']);
+});
+
+test('vehicle schema change discards stale document drafts', async () => {
+  await beginRegistrationDraft(form());
+  useRegistrationStore.getState().updateAnswer('first_name', 'Old edit');
+  await beginRegistrationDraft({ ...form(), vehicle_form: [{ key: 'insurance', group: 'document', label: 'Insurance', required: true, parts: ['file'] }] });
+  expect(useRegistrationStore.getState().draft?.answers.first_name).toBe('Server value');
+});
+
+test('pending summary survives restart without retaining document answers and is cleared on account change', async () => {
+  const summary = { name: 'Test', documents: [{ key: 'government_id_file', label: 'Government ID', uploaded: true }] };
+  await saveRegistrationStatus('application-1', form().email, 'pending_review', summary);
+  useRegistrationStore.setState({ draft: null });
+  await restoreRegistrationDraft();
+  expect(useRegistrationStore.getState().draft?.summary).toEqual(summary);
+  expect(useRegistrationStore.getState().draft?.answers).toEqual({});
+  await saveRegistrationStatus('application-1', form().email, 'pending_review');
+  expect(useRegistrationStore.getState().draft?.summary).toEqual(summary);
+  await saveRegistrationStatus('application-2', 'other@example.invalid', 'pending_review');
+  expect(useRegistrationStore.getState().draft?.summary).toBeUndefined();
 });

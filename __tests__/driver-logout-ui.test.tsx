@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/store/authStore';
+import { saveRegistrationStatus, useRegistrationStore } from '@/store/registrationStore';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import { BottomSheet, Button, Text } from '@/components/ui';
@@ -23,6 +25,7 @@ const close = jest.fn();
 const confirm = () => tree.root.findAllByType(Button)[0];
 beforeEach(async () => {
   jest.clearAllMocks();
+  useAuthStore.setState({ token: "test-session" });
   jest.mocked(logoutDriverSession).mockResolvedValue(undefined);
   jest.mocked(clearDriverSession).mockResolvedValue(undefined);
   jest.spyOn(useDriverOnboardingStore.getState(), 'clear');
@@ -60,4 +63,13 @@ test('API failure preserves session and draft, shows error, and allows retry', a
   expect(confirm().props.loading).toBe(false);
   await act(async () => { await confirm().props.onPress(); });
   expect(mockReset).toHaveBeenCalledTimes(1);
+});
+
+test('pending account without a login session logs out locally and clears pending entry', async () => {
+  useAuthStore.setState({ token: null });
+  await saveRegistrationStatus('app', 'test@example.invalid', 'pending_review');
+  await act(async () => { await confirm().props.onPress(); });
+  expect(logoutDriverSession).not.toHaveBeenCalled();
+  expect(useRegistrationStore.getState().draft).toBeNull();
+  expect(mockReset).toHaveBeenCalledWith({ index: 0, routes: [{ name: 'LoginScreen', params: { register: false } }] });
 });

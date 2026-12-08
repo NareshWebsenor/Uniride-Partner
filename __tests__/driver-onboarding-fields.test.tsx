@@ -1,3 +1,4 @@
+import ImagePicker from 'react-native-image-crop-picker';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import {
@@ -34,16 +35,17 @@ const mount = async (imagesOnly = false) =>
       />,
     );
   });
-const choose = async () =>
-  act(async () => {
-    await tree.root
-      .findAll(
-        node =>
-          node.props.testID === 'upload' &&
-          typeof node.props.onPress === 'function',
-      )[0]
-      .props.onPress();
+const openSheet = async () => {
+  await act(async () => {
+    tree.root.findAll(node => node.props.testID === 'upload' && typeof node.props.onPress === 'function')[0].props.onPress();
   });
+};
+const choose = async () => {
+  await openSheet();
+  await act(async () => {
+    tree.root.findAll(node => node.props.testID === 'upload-option-files' && typeof node.props.onPress === 'function')[0].props.onPress();
+  });
+};
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -73,7 +75,7 @@ test('valid local file is returned without network upload or permanent file acce
 });
 
 test.each([
-  [{ ...file, size: 10 * 1024 * 1024 + 1 }, 'Choose a file up to 10 MB.'],
+  [{ ...file, size: 5 * 1024 * 1024 + 1 }, 'Choose a file up to 5 MB.'],
   [{ ...file, type: 'text/plain' }, 'Choose an image or PDF file.'],
   [{ ...file, size: null }, 'This file could not be read.'],
 ])(
@@ -109,11 +111,12 @@ test('repeat taps launch one picker; native errors are actionable', async () => 
       }),
   );
   await mount();
+  await openSheet();
   let pending: Promise<void>;
   await act(async () => {
     const button = tree.root.findAll(
       node =>
-        node.props.testID === 'upload' &&
+        node.props.testID === 'upload-option-files' &&
         typeof node.props.onPress === 'function',
     )[0];
     pending = button.props.onPress();
@@ -160,4 +163,22 @@ test('date field saves the selected local date and cancel does not change the dr
       .props.onConfirm(new Date(2027, 4, 7, 0, 1)),
   );
   expect(onChange).toHaveBeenCalledWith('2027-05-07');
+});
+
+test('selected photo box reopens source sheet and Gallery replaces only after selection', async () => {
+  const previous = { uri: 'file:///old.jpg', name: 'old.jpg', mime: 'image/jpeg', size: 100 };
+  await act(async () => {
+    tree = Renderer.create(<UploadField label="Photo" actionLabel="Upload" testID="upload"
+      value={previous} onChange={onChange} />);
+  });
+  const press = (id: string) => tree.root.findAll(node =>
+    node.props.testID === id && typeof node.props.onPress === 'function')[0].props.onPress();
+  await act(async () => press('upload-reselect'));
+  expect(onChange).not.toHaveBeenCalled();
+  jest.mocked(ImagePicker.openPicker).mockResolvedValueOnce({
+    path: '/new.jpg', mime: 'image/jpeg', size: 200, width: 100, height: 100,
+  });
+  await act(async () => { press('upload-option-gallery'); });
+  expect(ImagePicker.openPicker).toHaveBeenCalled();
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ uri: 'file:///new.jpg', mime: 'image/jpeg' }));
 });

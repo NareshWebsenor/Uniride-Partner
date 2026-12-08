@@ -1,3 +1,4 @@
+import { registrationSummary } from '@/utils/registrationSummary';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -14,7 +15,7 @@ import {
   saveRegistrationVehicle,
   setRegistrationDriveMode,
   submitRegistration,
-  verifyInvitationCode,
+  saveRegistrationPreferences,
 } from '@/service/rest/auth';
 import { DriverApiError } from '@/service/rest/driverClient';
 import {
@@ -42,13 +43,8 @@ import type { TRootStack } from '@/interface/navigation.type';
 
 export type RegistrationStep =
   | 'mode'
-  | 'invitation'
-  | 'hub'
-  | 'vehicleType'
-  | 'vehicleBrand'
-  | 'vehicleModel'
-  | 'vehicleFuel'
-  | 'vehicleCategory'
+  | 'services'
+  | 'workPreference'
   | 'vehicleFields'
   | 'form'
   | 'review';
@@ -64,9 +60,7 @@ export function useDriverRegistration() {
   const [form, setForm] = useState<RegistrationForm | null>(null);
   const [options, setOptions] = useState<VehicleOptions | null>(null);
   const [step, setStep] = useState<RegistrationStep>('mode');
-  const [invitationCode, setInvitationCode] = useState('');
-  const [profileSaved, setProfileSaved] = useState(false);
-  const [vehicleSaved, setVehicleSaved] = useState(false);
+  const [vehicleAccess, setVehicleAccess] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploads, setUploads] = useState(0);
@@ -140,17 +134,30 @@ export function useDriverRegistration() {
     await beginRegistrationDraft(response);
     if (!active.current) return;
     setForm(response);
-    if (response.vehicle) setVehicleSaved(true);
-    const hasPrefilledProfile =
-      Object.keys(response.answers).length > 0 &&
-      Object.keys(
-        validateAnswers(
-          response.fields,
-          useRegistrationStore.getState().draft?.answers ?? response.answers,
-          response.email,
-        ),
-      ).length === 0;
-    if (hasPrefilledProfile) setProfileSaved(true);
+    setAgreed(response.terms_accepted === true);
+  };
+
+  const openVehicleFields = async (token: string, response: RegistrationForm) => {
+    const catalog = await loadVehicleOptions(token);
+    if (!active.current) return;
+    setOptions(catalog);
+    const vehicle = useRegistrationStore.getState().draft?.vehicle ??
+      (response.vehicle ? vehicleToDraft(response.vehicle, catalog) : emptyVehicleDraft());
+    useRegistrationStore.getState().setVehicle({
+      ...vehicle,
+      amenity_ids: vehicle.amenity_ids.filter(id => catalog.amenities.some(item => item.amenity_id === id)),
+    });
+    setStep('vehicleFields');
+  };
+
+  const finishRegistration = async (id: string, email: string) => {
+    // Persist the terminal state before deleting the consumed invitation.
+    await saveRegistrationStatus(id, email, 'pending_review', form && draft ? registrationSummary(form, draft, options) : undefined);
+    await clearRegistrationCredential();
+    if (active.current) navigation.reset({
+      index: 0,
+      routes: [{ name: 'MainStack' }],
+    });
   };
 
   const load = () =>
@@ -183,10 +190,7 @@ export function useDriverRegistration() {
         );
         await clearRegistrationCredential();
         if (active.current) {
-          navigation.replace('RegistrationStatusScreen', {
-            state: response.state,
-            email: response.email,
-          });
+          navigation.replace('MainStack');
         }
         return;
       }
@@ -212,35 +216,18 @@ export function useDriverRegistration() {
       if (effectiveMode && !useRegistrationStore.getState().draft?.driveMode) {
         useRegistrationStore.getState().setDriveMode(effectiveMode);
       }
-      if (!effectiveMode || (!nextCred.driveModeSet && !response.drive_mode)) {
+      if (!effectiveMode || useRegistrationStore.getState().draft?.driveMode !== effectiveMode ||
+          (!nextCred.driveModeSet && !response.drive_mode)) {
         setStep('mode');
         return;
       }
-      if (
-        effectiveMode === 'fleet_partner' &&
-        nextCred.invitationCodeRequired &&
-        !nextCred.invitationCodeAccepted
-      ) {
-        setStep('invitation');
+      if (response.driver_fields_submitted && response.fleet_required) {
+        setVehicleAccess(true);
+        setStep('review');
+        await openVehicleFields(saved.token, response);
         return;
       }
-      if (effectiveMode === 'own_vehicle') {
-        const catalog = options ?? (await loadVehicleOptions(nextCred.token));
-        if (!active.current) return;
-        setOptions(catalog);
-        if (!useRegistrationStore.getState().draft?.vehicle) {
-          useRegistrationStore
-            .getState()
-            .setVehicle(
-              response.vehicle
-                ? vehicleToDraft(response.vehicle, catalog)
-                : emptyVehicleDraft(),
-            );
-        }
-        setStep('hub');
-        return;
-      }
-      setStep('form');
+      setStep('services');
     });
 
   useEffect(() => {
@@ -268,6 +255,7 @@ export function useDriverRegistration() {
   };
   const updateAnswer = useCallback((key: string, value: Answer | undefined) => {
     useRegistrationStore.getState().updateAnswer(key, value);
+    setVehicleAccess(false);
     setFieldErrors(previous => {
       if (!(key in previous)) return previous;
       const remaining = { ...previous };
@@ -276,86 +264,11 @@ export function useDriverRegistration() {
     });
   }, []);
   const updateVehicle = useCallback((value: VehicleDraft) => {
-    const previous = useRegistrationStore.getState().draft?.vehicle;
     useRegistrationStore.getState().setVehicle(value);
-    setVehicleErrors(errors => {
-      const remaining = { ...errors };
-      for (const key of [
-        'type_id',
-        'brand_id',
-        'model_id',
-        'category_id',
-        'fuel_type_id',
-        'year',
-        'registration_number',
-        'colour',
-      ] as const) {
-        if (previous?.[key] !== value[key]) delete remaining[key];
-      }
-      for (const key of [
-        'registration_certificate',
-        'insurance',
-        'pollution_certificate',
-      ] as const) {
-        if (previous?.documents[key] !== value.documents[key]) {
-          delete remaining[key];
-        }
-      }
-      return remaining;
-    });
+    setVehicleErrors({});
   }, []);
 
-  const selectedModel = options?.models.find(
-    m =>
-      m.model_id === draft?.vehicle?.model_id &&
-      m.brand_id === draft?.vehicle?.brand_id &&
-      m.type_id === draft?.vehicle?.type_id,
-  );
-  const hasFuelOptions = Boolean(selectedModel?.fuel_types.length);
-  const hasCategories = Boolean(options?.categories?.length);
   const vehicleFields = resolveVehicleFields(options, form);
-
-  const vehicleDone = Boolean(
-    draft?.driveMode === 'own_vehicle' &&
-      vehicleSaved &&
-      draft.vehicle &&
-      options &&
-      Object.keys(
-        validateVehicle(draft.vehicle, options, draft.answers, vehicleFields),
-      ).length === 0,
-  );
-  const profileDone = Boolean(
-    form &&
-      draft &&
-      profileSaved &&
-      Object.keys(validateAnswers(form.fields, draft.answers, form.email)).length === 0,
-  );
-
-  const openVehicleStep = () => {
-    if (!credential || busy || uploads || cooldown) return;
-    setError('');
-    void run(async () => {
-      const catalog = options ?? (await loadVehicleOptions(credential.token));
-      if (!active.current) return;
-      setOptions(catalog);
-      if (!useRegistrationStore.getState().draft?.vehicle) {
-        useRegistrationStore
-          .getState()
-          .setVehicle(
-            form?.vehicle
-              ? vehicleToDraft(form.vehicle, catalog)
-              : emptyVehicleDraft(),
-          );
-      }
-      setStep('vehicleType');
-    });
-  };
-
-  const openProfileStep = () => {
-    if (busy || uploads || cooldown) return;
-    setError('');
-    setStep('form');
-  };
 
   const next = () => {
     if (!form || !credential || !draft || busy || uploads || cooldown) return;
@@ -367,118 +280,59 @@ export function useDriverRegistration() {
         return;
       }
       void run(async () => {
-        const modeResponse = await setRegistrationDriveMode(
-          credential.token,
-          selectedMode,
-        );
+        await setRegistrationDriveMode(credential.token, selectedMode);
+        setVehicleAccess(false);
+        setOptions(null);
         if (!active.current) return;
-        const nextCred: RegistrationCredential = {
-          ...credential,
-          driveMode: selectedMode,
-          driveModeSet: true,
-          invitationCodeRequired: modeResponse.invitation_code_required,
-          invitationCodeAccepted: !modeResponse.invitation_code_required,
-        };
-        await updateCredential(nextCred);
-        if (!active.current) return;
-        if (selectedMode === 'fleet_partner') {
-          if (modeResponse.invitation_code_required) {
-            setInvitationCode('');
-            setStep('invitation');
-          } else {
-            const latest = await loadRegistrationForm(credential.token);
-            if (!active.current) return;
-            await applyForm(latest);
-            setStep('form');
-          }
-          return;
-        }
-        const catalog = options ?? (await loadVehicleOptions(credential.token));
-        if (!active.current) return;
-        setOptions(catalog);
-        if (!useRegistrationStore.getState().draft?.vehicle) {
-          useRegistrationStore
-            .getState()
-            .setVehicle(
-              form.vehicle
-                ? vehicleToDraft(form.vehicle, catalog)
-                : emptyVehicleDraft(),
-            );
-        }
-        setStep('hub');
+        await updateCredential({ ...credential, driveMode: selectedMode, driveModeSet: true });
+        if (active.current) setStep('services');
       });
-    } else if (step === 'invitation') {
-      if (!/^\d{6}$/.test(invitationCode)) {
-        setError(t('driverRegistration.invitationRequired'));
+    } else if (step === 'services') {
+      if (!draft.services.length) {
+        setError(t('driverRegistration.preferencesRequired'));
         return;
       }
+      setStep('workPreference');
+    } else if (step === 'workPreference') {
+      if (!draft.driveMode || !draft.services.length || !draft.driverType ||
+          (draft.driveMode === 'own_vehicle' && draft.driverType === 'salary')) {
+        setError(t('driverRegistration.preferencesRequired'));
+        return;
+      }
+      const driverType = draft.driverType;
+      const driveMode = draft.driveMode;
       void run(async () => {
-        await verifyInvitationCode(credential.token, invitationCode);
+        await saveRegistrationPreferences(credential.token, draft.services, driverType);
         if (!active.current) return;
-        await updateCredential({ ...credential, invitationCodeAccepted: true });
+        const response = await loadRegistrationForm(credential.token);
         if (!active.current) return;
-        const latest = await loadRegistrationForm(credential.token);
-        if (!active.current) return;
-        await applyForm(latest);
+        await applyForm(response);
+        // A sparse state response must not discard preferences just saved above.
+        useRegistrationStore.getState().setDriveMode(driveMode);
+        useRegistrationStore.getState().setServices(draft.services);
+        useRegistrationStore.getState().setDriverType(driverType);
+        setVehicleAccess(false);
         setStep('form');
       });
-    } else if (step === 'hub') {
-      if (vehicleDone && profileDone) setStep('review');
-    } else if (step === 'vehicleType') {
-      if (draft.vehicle?.type_id) setStep('vehicleBrand');
-    } else if (step === 'vehicleBrand') {
-      if (draft.vehicle?.brand_id) setStep('vehicleModel');
-    } else if (step === 'vehicleModel') {
-      if (!draft.vehicle?.model_id) return;
-      if (hasCategories) setStep('vehicleCategory');
-      else if (hasFuelOptions) setStep('vehicleFuel');
-      else setStep('vehicleFields');
-    } else if (step === 'vehicleCategory') {
-      if (hasCategories && !draft.vehicle?.category_id) return;
-      if (hasFuelOptions) setStep('vehicleFuel');
-      else setStep('vehicleFields');
-    } else if (step === 'vehicleFuel') {
-      if (hasFuelOptions && !draft.vehicle?.fuel_type_id) return;
-      setStep('vehicleFields');
-    } else if (step === 'vehicleFields' && draft.vehicle && options) {
-      const errors = validateVehicle(
-        draft.vehicle,
-        options,
-        draft.answers,
-        vehicleFields,
-      );
-      const vehicleFieldKeys = new Set(vehicleFields.map(f => f.key));
-      const nextVehicleErrors: Record<string, string> = {};
-      const nextFieldErrors: Record<string, string> = { ...fieldErrors };
-      for (const field of vehicleFields) {
-        delete nextFieldErrors[field.key];
-      }
-      for (const [key, msg] of Object.entries(errors)) {
-        if (vehicleFieldKeys.has(key)) nextFieldErrors[key] = msg;
-        else nextVehicleErrors[key] = msg;
-      }
-      setVehicleErrors(nextVehicleErrors);
-      setFieldErrors(nextFieldErrors);
+    } else if (step === 'vehicleFields' && draft.vehicle && options && vehicleAccess) {
+      const errors = validateVehicle(draft.vehicle, options, vehicleFields);
+      setVehicleErrors(errors);
       if (Object.keys(errors).length) return;
-      const vehiclePayload = buildVehicle(
-        draft.vehicle,
-        options,
-        draft.answers,
-        vehicleFields,
-      );
+      const vehiclePayload = buildVehicle(draft.vehicle, options, vehicleFields);
       void run(async () => {
-        await saveRegistrationVehicle(credential.token, vehiclePayload);
-        if (!active.current) return;
-        setVehicleSaved(true);
-        setStep('hub');
+        const response = await saveRegistrationVehicle(credential.token, vehiclePayload);
+        await finishRegistration(response.id, form.email);
       });
     } else if (step === 'form') {
       const errors = validateAnswers(form.fields, draft.answers, form.email);
       setFieldErrors(errors);
       if (Object.keys(errors).length) return;
-      setProfileSaved(true);
-      setStep(draft.driveMode === 'own_vehicle' ? 'hub' : 'review');
+      setStep('review');
     } else if (step === 'review') {
+      if (vehicleAccess) {
+        void run(() => openVehicleFields(credential.token, form));
+        return;
+      }
       const errors = validateAnswers(form.fields, draft.answers, form.email);
       if (Object.keys(errors).length) {
         setFieldErrors(errors);
@@ -488,23 +342,6 @@ export function useDriverRegistration() {
       if (!draft.driveMode) {
         setStep('mode');
         return;
-      }
-      if (draft.driveMode === 'own_vehicle') {
-        if (!draft.vehicle || !options) {
-          setStep('mode');
-          return;
-        }
-        const invalidVehicle = validateVehicle(
-          draft.vehicle,
-          options,
-          draft.answers,
-          vehicleFields,
-        );
-        if (Object.keys(invalidVehicle).length || !vehicleSaved) {
-          setVehicleErrors(invalidVehicle);
-          setStep('vehicleFields');
-          return;
-        }
       }
       if (!agreed) {
         setError(t('driverRegistration.acceptTermsRequired'));
@@ -516,23 +353,12 @@ export function useDriverRegistration() {
           answers: cleanAnswers(form.fields, draft.answers, form.email),
           accept_terms: true,
         });
-        // Save terminal state before deleting the consumed credential for crash recovery.
-        await saveRegistrationStatus(
-          response.id ?? form.application_id,
-          form.email,
-          'pending_review',
-        );
-        await clearRegistrationCredential();
-        if (active.current) {
-          navigation.reset({
-            index: 0,
-            routes: [
-              {
-                name: 'RegistrationStatusScreen',
-                params: { state: 'pending_review', email: form.email },
-              },
-            ],
-          });
+        if (!active.current) return;
+        if (response.fleet_required) {
+          setVehicleAccess(true);
+          await openVehicleFields(credential.token, form);
+        } else {
+          await finishRegistration(response.id, form.email);
         }
       });
     }
@@ -542,28 +368,18 @@ export function useDriverRegistration() {
     if (running.current || uploads > 0) return true;
     if (step === 'mode') {
       navigation.replace('LoginScreen', { email: draft?.email, register: true });
-    } else if (step === 'invitation' || step === 'hub') {
+    } else if (step === 'services') {
       setStep('mode');
-    } else if (step === 'vehicleType') {
-      setStep('hub');
-    } else if (step === 'vehicleBrand') {
-      setStep('vehicleType');
-    } else if (step === 'vehicleModel') {
-      setStep('vehicleBrand');
-    } else if (step === 'vehicleCategory') {
-      setStep('vehicleModel');
-    } else if (step === 'vehicleFuel') {
-      setStep(hasCategories ? 'vehicleCategory' : 'vehicleModel');
+    } else if (step === 'workPreference') {
+      setStep('services');
     } else if (step === 'vehicleFields') {
-      if (hasFuelOptions) setStep('vehicleFuel');
-      else if (hasCategories) setStep('vehicleCategory');
-      else setStep('vehicleModel');
+      setVehicleAccess(false);
+      setStep('form');
     } else if (step === 'form') {
-      if (draft?.driveMode === 'own_vehicle') setStep('hub');
-      else if (credential?.invitationCodeRequired) setStep('invitation');
-      else setStep('mode');
+      setVehicleAccess(false);
+      setStep('workPreference');
     } else {
-      setStep(draft?.driveMode === 'own_vehicle' ? 'hub' : 'form');
+      setStep('form');
     }
     return true;
   }, [
@@ -571,9 +387,6 @@ export function useDriverRegistration() {
     uploads,
     draft?.email,
     draft?.driveMode,
-    hasFuelOptions,
-    hasCategories,
-    credential?.invitationCodeRequired,
     navigation,
   ]);
 
@@ -583,11 +396,8 @@ export function useDriverRegistration() {
     draft,
     options,
     vehicleFields,
+    vehicleAccess,
     step,
-    vehicleDone,
-    profileDone,
-    invitationCode,
-    setInvitationCode,
     agreed,
     setAgreed,
     busy,
@@ -597,8 +407,6 @@ export function useDriverRegistration() {
     vehicleErrors,
     storageError,
     cooldown,
-    openVehicleStep,
-    openProfileStep,
     next,
     back,
     load,

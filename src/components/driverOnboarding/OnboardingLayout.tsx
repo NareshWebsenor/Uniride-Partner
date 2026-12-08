@@ -15,10 +15,13 @@ import { fSize, hp, wp } from "@/utils/responsive.utils";
 export default function OnboardingLayout({
   title,
   description,
+  consent,
+  termsLayout = false,
   children,
   onBack,
   onContinue,
   continueLabel,
+  loading = false,
   disabled,
   testID,
 }: OnboardingLayoutProps) {
@@ -33,7 +36,7 @@ export default function OnboardingLayout({
           automaticOffset
           style={styles.flex}
         >
-          <View style={styles.header}>
+          {!termsLayout && <View style={styles.header}>
             <IconButton
               testID="onboarding-back"
               accessibilityLabel={t("ui.back")}
@@ -59,13 +62,13 @@ export default function OnboardingLayout({
                 )
               }
             />
-          </View>
+          </View>}
           <ScrollView
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.content}
           >
-            <View style={styles.heading}>
+            {!termsLayout && <View style={styles.heading}>
               <Heading level={3} style={styles.title}>
                 {title}
               </Heading>
@@ -74,19 +77,24 @@ export default function OnboardingLayout({
                   {description}
                 </Text>
               ) : null}
-            </View>
+            </View>}
             {children}
           </ScrollView>
         </KeyboardAvoidingView>
         <View style={styles.footer}>
+          {consent}
+          <View style={styles.actions}>
+          {termsLayout && <Button title={t("ui.back")} variant="secondary" onPress={onBack} style={[styles.continue, styles.action]} />}
           <Button
             testID="onboarding-continue"
             title={continueLabel ?? t("driverOnboarding.continue")}
             disabled={disabled}
+            loading={loading}
             onPress={onContinue}
-            style={styles.continue}
+            style={[styles.continue, styles.action]}
             textStyle={styles.continueText}
           />
+          </View>
         </View>
       </View>
     </AppBackground>
@@ -122,6 +130,8 @@ const createStyle = (theme: themeType) =>
       paddingTop: hp("1%"),
       paddingBottom: hp("2%"),
     },
+    actions: { flexDirection: "row", gap: wp("4%") },
+    action: { flex: 1 },
     continue: { borderRadius: wp("5%"), minHeight: Math.max(48, hp("6.2%")) },
     continueText: { fontSize: fSize(1.65) },
   });

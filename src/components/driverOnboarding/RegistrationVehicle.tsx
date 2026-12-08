@@ -1,18 +1,16 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Dropdown, Text, TextInput } from '@/components/ui';
-import { useAppTranslation } from '@/hooks/useAppTranslation';
+import FuelDropdown from "@/components/inputs/Dropdown/Dropdown";
+import React from "react";
+import { StyleSheet, View } from "react-native";
+import { Checkbox, Dropdown, Text, TextInput } from "@/components/ui";
+import { useAppTranslation } from "@/hooks/useAppTranslation";
 import type {
-  Answer,
-  Answers,
-  FileAnswer,
-  RegistrationField,
   VehicleDraft,
+  VehicleField,
   VehicleOptions,
-} from '@/interface/driverRegistration.type';
-import { hp } from '@/utils/responsive.utils';
-import RegistrationFields from './RegistrationFields';
-import RegistrationFileField from './RegistrationFileField';
+} from "@/interface/driverRegistration.type";
+import { hp } from "@/utils/responsive.utils";
+import RegistrationVehicleDocument from "./RegistrationVehicleDocument";
+import RegistrationVehicleImages from "./RegistrationVehicleImages";
 
 type Props = {
   value: VehicleDraft;
@@ -20,11 +18,12 @@ type Props = {
   options: VehicleOptions;
   token: string;
   errors: Record<string, string>;
-  answers?: Answers;
-  onAnswerChange?: (key: string, value: Answer | undefined) => void;
-  fieldErrors?: Record<string, string>;
-  vehicleFields?: RegistrationField[];
+  vehicleFields?: VehicleField[];
   showCatalogDropdowns?: boolean;
+  showFuel?: boolean;
+  showRegistrationNumber?: boolean;
+  showAmenities?: boolean;
+  categoryDetail?: boolean;
   onApiError: (error: unknown) => void;
   onBusyChange?: (busy: boolean) => void;
   disabled?: boolean;
@@ -36,121 +35,128 @@ export default function RegistrationVehicle({
   options,
   token,
   errors,
-  answers = {},
-  onAnswerChange,
-  fieldErrors = {},
   vehicleFields,
   showCatalogDropdowns = true,
+  showFuel = showCatalogDropdowns,
+  showRegistrationNumber = true,
+  showAmenities = true,
+  categoryDetail = false,
   onApiError,
   onBusyChange,
   disabled,
 }: Props) {
   const { t } = useAppTranslation();
-  const brands = options.brands.filter(brand => brand.type_id === value.type_id);
-  const models = options.models.filter(
-    model => model.type_id === value.type_id && model.brand_id === value.brand_id,
+  const brands = options.brands.filter(
+    (brand) => brand.type_id === value.type_id
   );
-  const selectedModel = models.find(model => model.model_id === value.model_id);
-  const update = (patch: Partial<VehicleDraft>) => onChange({ ...value, ...patch });
-  const updateDocument = (
-    key: keyof VehicleDraft['documents'],
-    document: FileAnswer | undefined,
-  ) => {
-    const documents = { ...value.documents };
-    if (document) documents[key] = document;
-    else delete documents[key];
-    update({ documents });
-  };
-  const dynamicFields = vehicleFields?.length ? vehicleFields : options.fields;
-  const hasDynamicFields = Boolean(dynamicFields?.length && onAnswerChange);
+  const models = options.models.filter(
+    (model) =>
+      model.type_id === value.type_id && model.brand_id === value.brand_id
+  );
+  const selectedModel = models.find(
+    (model) => model.model_id === value.model_id
+  );
+  const update = (patch: Partial<VehicleDraft>) =>
+    onChange({ ...value, ...patch });
+  const fields = vehicleFields ?? options.form;
+  const label = (field: VehicleField) =>
+    field.required
+      ? t("driverRegistration.fields.requiredLabel", { label: field.label })
+      : field.label;
   return (
     <View style={styles.fields} testID="registration-vehicle">
       {showCatalogDropdowns ? (
         <>
-          <Text accessibilityRole="header">
-            {t('driverRegistration.vehicleHeading')}
-          </Text>
+          {!categoryDetail && <Text accessibilityRole="header">
+            {t("driverRegistration.vehicleHeading")}
+          </Text>}
           {!options.types.length && (
             <Text tone="secondary">
-              {t('driverRegistration.vehicleCatalogEmpty')}
+              {t("driverRegistration.vehicleCatalogEmpty")}
             </Text>
           )}
           <Dropdown
-            label={t('driverRegistration.vehicleType')}
+            label={t("driverRegistration.vehicleType")}
             value={value.type_id}
-            options={options.types.map(type => ({
+            options={options.types.map((type) => ({
               label: type.name,
               value: type.type_id,
             }))}
             disabled={disabled}
             error={errors.type_id}
-            onValueChange={type_id => {
-              if (type_id !== value.type_id) {
-                update({ type_id, brand_id: '', model_id: '', fuel_type_id: '' });
-              }
+            onValueChange={(type_id) => {
+              if (type_id !== value.type_id)
+                update({
+                  type_id,
+                  brand_id: "",
+                  model_id: "",
+                  fuel_type_id: "",
+                });
             }}
           />
           <Dropdown
-            label={t('driverRegistration.vehicleBrand')}
+            label={t("driverRegistration.vehicleBrand")}
             value={value.brand_id}
-            options={brands.map(brand => ({
+            options={brands.map((brand) => ({
               label: brand.name,
               value: brand.brand_id,
             }))}
             disabled={disabled || !value.type_id}
             error={errors.brand_id}
-            onValueChange={brand_id => {
-              if (brand_id !== value.brand_id) {
-                update({ brand_id, model_id: '', fuel_type_id: '' });
-              }
+            onValueChange={(brand_id) => {
+              if (brand_id !== value.brand_id)
+                update({ brand_id, model_id: "", fuel_type_id: "" });
             }}
           />
           <Dropdown
-            label={t('driverRegistration.vehicleModel')}
+            label={t("driverRegistration.vehicleModel")}
             value={value.model_id}
-            options={models.map(model => ({
+            options={models.map((model) => ({
               label: model.name,
               value: model.model_id,
             }))}
             disabled={disabled || !value.brand_id}
             error={errors.model_id}
-            onValueChange={model_id => {
-              if (model_id !== value.model_id) update({ model_id, fuel_type_id: '' });
+            onValueChange={(model_id) => {
+              if (model_id !== value.model_id)
+                update({ model_id, fuel_type_id: "" });
             }}
           />
-          {Boolean(selectedModel?.fuel_types.length) && (
-            <Dropdown
-              label={t('driverRegistration.vehicleFuel')}
-              value={value.fuel_type_id}
-              options={[
-                { label: t('driverRegistration.vehicleFuelNone'), value: '' },
-                ...(selectedModel?.fuel_types ?? []).map(fuel => ({
-                  label: fuel.name,
-                  value: fuel.fuel_type_id,
-                })),
-              ]}
-              disabled={disabled}
-              error={errors.fuel_type_id}
-              onValueChange={fuel_type_id => update({ fuel_type_id })}
-            />
-          )}
+          <Dropdown
+            label={t("driverRegistration.selectVehicleCategory")}
+            value={value.category_id}
+            options={options.categories.map((category) => ({
+              label: category.name,
+              value: category.category_id,
+            }))}
+            disabled={disabled}
+            error={errors.category_id}
+            onValueChange={(category_id) => update({ category_id })}
+          />
         </>
       ) : null}
-      <TextInput
-        label={t('driverRegistration.vehicleYear')}
-        testID="registration-vehicle-year"
-        value={value.year}
-        onChangeText={year => update({ year })}
-        keyboardType="number-pad"
-        maxLength={4}
-        editable={!disabled}
-        error={errors.year}
-      />
-      <TextInput
-        label={t('driverRegistration.vehicleRegistration')}
+      {showFuel && Boolean(selectedModel?.fuel_types.length) && (
+        <FuelDropdown
+          presentation="floating"
+          label={t("driverRegistration.vehicleFuel")}
+          placeHolder={t("ui.selectOption")}
+          data={selectedModel?.fuel_types ?? []}
+          defaultValue={selectedModel?.fuel_types.find(fuel => fuel.fuel_type_id === value.fuel_type_id)}
+          defaultValueIndex={selectedModel?.fuel_types.findIndex(fuel => fuel.fuel_type_id === value.fuel_type_id)}
+          isSearchable={false}
+          disabled={disabled}
+          error={errors.fuel_type_id}
+          onSelect={(fuel: unknown) => {
+            if (typeof fuel === "object" && fuel !== null && "fuel_type_id" in fuel && typeof fuel.fuel_type_id === "string")
+              update({ fuel_type_id: fuel.fuel_type_id });
+          }}
+        />
+      )}
+      {showRegistrationNumber && <TextInput
+        label={t("driverRegistration.vehicleRegistration")}
         testID="registration-vehicle-number"
         value={value.registration_number}
-        onChangeText={registration_number =>
+        onChangeText={(registration_number) =>
           update({ registration_number: registration_number.toUpperCase() })
         }
         maxLength={20}
@@ -158,72 +164,118 @@ export default function RegistrationVehicle({
         autoCorrect={false}
         editable={!disabled}
         error={errors.registration_number}
-      />
-      <TextInput
-        label={t('driverRegistration.vehicleColour')}
-        testID="registration-vehicle-colour"
-        value={value.colour}
-        onChangeText={colour => update({ colour })}
-        maxLength={40}
-        editable={!disabled}
-        error={errors.colour}
-      />
-      {hasDynamicFields && dynamicFields ? (
-        <RegistrationFields
-          fields={dynamicFields}
-          answers={answers}
-          email=""
-          token={token}
-          onChange={onAnswerChange!}
-          errors={fieldErrors}
-          onApiError={onApiError}
-          onBusyChange={onBusyChange}
-          disabled={disabled}
-        />
-      ) : (
-        <>
-          <RegistrationFileField
-            label={t('driverRegistration.vehicleRc')}
-            value={value.documents.registration_certificate}
-            token={token}
-            required
-            onChange={document =>
-              updateDocument('registration_certificate', document)
-            }
-            error={errors.registration_certificate}
-            onApiError={onApiError}
-            onBusyChange={onBusyChange}
-            disabled={disabled}
-          />
-          <RegistrationFileField
-            label={t('driverRegistration.vehicleInsurance')}
-            value={value.documents.insurance}
-            token={token}
-            required
-            expiry
-            onChange={document => updateDocument('insurance', document)}
-            error={errors.insurance}
-            onApiError={onApiError}
-            onBusyChange={onBusyChange}
-            disabled={disabled}
-          />
-          <RegistrationFileField
-            label={t('driverRegistration.vehiclePollution')}
-            value={value.documents.pollution_certificate}
-            token={token}
-            expiry
-            onChange={document =>
-              updateDocument('pollution_certificate', document)
-            }
-            error={errors.pollution_certificate}
-            onApiError={onApiError}
-            onBusyChange={onBusyChange}
-            disabled={disabled}
-          />
-        </>
+      />}
+      {fields.map((field) => {
+        if (field.group === "document")
+          return (
+            <RegistrationVehicleDocument
+              key={field.key}
+              field={field}
+              standalone={categoryDetail}
+              value={value.documents[field.key] ?? {}}
+              onChange={(document) =>
+                update({
+                  documents: { ...value.documents, [field.key]: document },
+                })
+              }
+              token={token}
+              errors={errors}
+              disabled={disabled}
+              onApiError={onApiError}
+              onBusyChange={onBusyChange}
+            />
+          );
+        if (field.group === "detail")
+          return (
+            <TextInput
+              key={field.key}
+              label={label(field)}
+              testID={`vehicle-detail-${field.key}`}
+              value={String(value.details[field.key] ?? "")}
+              keyboardType={
+                field.key === "current_km" ? "number-pad" : "default"
+              }
+              onChangeText={(next) =>
+                update({ details: { ...value.details, [field.key]: next } })
+              }
+              error={errors[`details.${field.key}`]}
+              editable={!disabled}
+            />
+          );
+        if (field.key === "color")
+          return (
+            <TextInput
+              key={field.key}
+              label={label(field)}
+              testID="registration-vehicle-colour"
+              value={value.colour}
+              onChangeText={(colour) => update({ colour })}
+              editable={!disabled}
+              error={errors.colour}
+            />
+          );
+        if (field.key === "manufacturing_year")
+          return (
+            <TextInput
+              key={field.key}
+              label={label(field)}
+              testID="registration-vehicle-year"
+              value={value.year}
+              onChangeText={(year) => update({ year })}
+              keyboardType="number-pad"
+              maxLength={4}
+              editable={!disabled}
+              error={errors.year}
+            />
+          );
+        if (field.key === "images")
+          return (
+            <RegistrationVehicleImages
+              key={field.key}
+              field={field}
+              value={value.images}
+              onChange={(images) => update({ images })}
+              token={token}
+              error={errors.images}
+              disabled={disabled}
+              onApiError={onApiError}
+              onBusyChange={onBusyChange}
+            />
+          );
+        return (
+          <Text key={field.key} tone="error">
+            {t("driverRegistration.vehicleUnsupportedField")}
+          </Text>
+        );
+      })}
+      {showAmenities && options.amenities.length > 0 && (
+        <View>
+          <Text accessibilityRole="header">
+            {t("driverRegistration.vehicleAmenities")}
+          </Text>
+          {options.amenities.map((amenity) => (
+            <Checkbox
+              key={amenity.amenity_id}
+              label={amenity.name}
+              disabled={disabled}
+              value={value.amenity_ids.includes(amenity.amenity_id)}
+              onValueChange={(checked) =>
+                update({
+                  amenity_ids: checked
+                    ? [...new Set([...value.amenity_ids, amenity.amenity_id])]
+                    : value.amenity_ids.filter(
+                        (id) => id !== amenity.amenity_id
+                      ),
+                })
+              }
+            />
+          ))}
+        </View>
       )}
+      {showAmenities && errors.amenity_ids ? (
+        <Text tone="error">{errors.amenity_ids}</Text>
+      ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({ fields: { gap: hp('2%') } });
+const styles = StyleSheet.create({ fields: { gap: hp("2%") } });

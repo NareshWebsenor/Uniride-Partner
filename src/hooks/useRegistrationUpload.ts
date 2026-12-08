@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import ImagePicker from 'react-native-image-crop-picker';
-import { errorCodes, isErrorWithCode, pick, types } from '@react-native-documents/picker';
+import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-native-documents/picker';
 import { useAppTranslation } from '@/hooks/useAppTranslation';
 import { uploadRegistrationFile } from '@/service/rest/auth';
+import { rememberRegistrationUpload } from '@/store/registrationStore';
 import { DriverApiError } from '@/service/rest/driverClient';
 import { REGISTRATION_FILE_LIMIT, REGISTRATION_FILE_TYPES } from '@/utils/registrationValidation';
 import { logger } from '@/utils/logger';
 import type { LocalUpload } from '@/interface/driverOnboarding.type';
 
+let copySequence = 0;
+
 type UploadSource = 'camera' | 'gallery' | 'document';
 type UploadOptions = {
   token: string;
+  imagesOnly?: boolean;
   onUploaded: (name: string) => void;
   onApiError: (error: unknown) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -27,6 +31,7 @@ export function useRegistrationUpload(options: UploadOptions) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [canRetry, setCanRetry] = useState(false);
+  const [pendingFile, setPendingFile] = useState<LocalUpload>();
   useEffect(() => {
     active.current = true;
     generation.current += 1;
@@ -35,6 +40,7 @@ export function useRegistrationUpload(options: UploadOptions) {
     setBusy(false);
     setError('');
     setCanRetry(false);
+    setPendingFile(undefined);
     return () => {
       active.current = false;
       generation.current += 1;
@@ -48,13 +54,14 @@ export function useRegistrationUpload(options: UploadOptions) {
     const requestGeneration = generation.current;
     const token = options.token;
     const current = () => active.current && generation.current === requestGeneration;
-    setBusy(true); setError(''); setCanRetry(false);
+    setBusy(true); setError(''); setCanRetry(false); setPendingFile(undefined);
     callbacks.current.onBusyChange?.(true);
     let uploading = false;
+    if (source) selected.current = undefined;
     try {
       let file = selected.current;
       if (source === 'document') {
-        const [result] = await pick({ mode: 'open', type: [types.images, types.pdf], allowMultiSelection: false });
+        const [result] = await pick({ mode: 'open', type: options.imagesOnly ? [types.images] : [types.images, types.pdf], allowMultiSelection: false });
         file = { uri: result.uri, mime: result.type ?? '', name: result.name ?? '', size: result.size ?? 0 };
       } else if (source) {
         const imageOptions = {
@@ -79,7 +86,7 @@ export function useRegistrationUpload(options: UploadOptions) {
         };
       }
       if (!current() || !file) return;
-      if (!REGISTRATION_FILE_TYPES.includes(file.mime)) {
+      if (!REGISTRATION_FILE_TYPES.includes(file.mime) || (options.imagesOnly && file.mime === 'application/pdf')) {
         setError(t('driverRegistration.uploads.unsupported')); return;
       }
       // Some content providers omit size. The service validates the raw Blob
@@ -87,11 +94,23 @@ export function useRegistrationUpload(options: UploadOptions) {
       if (!Number.isFinite(file.size) || file.size < 0 || file.size > REGISTRATION_FILE_LIMIT) {
         setError(t('driverRegistration.uploads.tooLarge')); return;
       }
+      if (source === 'document') {
+        const extension = file.mime === 'application/pdf' ? 'pdf' : file.mime.split('/')[1];
+        const [copy] = await keepLocalCopy({
+          destination: 'cachesDirectory',
+          files: [{ uri: file.uri, fileName: `registration-${Date.now()}-${++copySequence}.${extension}` }],
+        });
+        if (!current()) return;
+        if (copy.status !== 'success') throw new DriverApiError(0, 'file_unavailable');
+        file = { ...file, uri: copy.localUri };
+      }
       selected.current = file;
+      setPendingFile(file);
       uploading = true;
       const result = await uploadRegistrationFile(token, file);
       if (!current()) return;
       selected.current = undefined;
+      rememberRegistrationUpload(token, result.name, file);
       callbacks.current.onUploaded(result.name);
     } catch (failure) {
       if (!current()) return;
@@ -119,8 +138,15 @@ export function useRegistrationUpload(options: UploadOptions) {
       setError(`${baseMessage}${devHint}`);
       if (uploading) callbacks.current.onApiError(failure);
     } finally {
-      if (current()) { running.current = false; setBusy(false); callbacks.current.onBusyChange?.(false); }
+      if (current()) { running.current = false; setPendingFile(undefined); setBusy(false); callbacks.current.onBusyChange?.(false); }
     }
   };
-  return { busy, error, canRetry, choose: (source: UploadSource) => run(source), retry: () => run() };
+  const reset = () => {
+    if (running.current) return;
+    selected.current = undefined;
+    setPendingFile(undefined);
+    setError('');
+    setCanRetry(false);
+  };
+  return { busy, error, canRetry, pendingFile, reset, choose: (source: UploadSource) => run(source), retry: () => run() };
 }

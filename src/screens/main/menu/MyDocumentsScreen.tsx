@@ -1,3 +1,4 @@
+import { useRegistrationStore } from '@/store/registrationStore';
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
@@ -18,9 +19,11 @@ export default function MyDocumentsScreen() {
   const colors = useThemeColor();
   const navigation = useNavigation<NavigationProp<TRootStack>>();
   const documents = useDriverOnboardingStore((state) => state.documents);
-  const count = kinds.filter((kind) =>
-    documentUploaded(kind, documents[kind])
-  ).length;
+  const draft = useRegistrationStore(state => state.draft);
+  const pending = draft?.status === 'pending_review' || draft?.status === 'activation_pending';
+  const submitted = draft?.summary?.documents ?? [];
+  const total = pending ? submitted.length : kinds.length;
+  const count = pending ? submitted.filter(doc => doc.uploaded).length : kinds.filter(kind => documentUploaded(kind, documents[kind])).length;
   return (
     <MenuDetailLayout
       title={t("menu.documents")}
@@ -43,14 +46,14 @@ export default function MyDocumentsScreen() {
       </Text>
       <DetailCard>
         <Text style={styles.progressLabel}>
-          {t("menuDocuments.progress", { count, total: kinds.length })}
+          {t("menuDocuments.progress", { count, total })}
         </Text>
         <View
           accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: kinds.length, now: count }}
+          accessibilityValue={{ min: 0, max: total, now: count }}
           accessibilityLabel={t("menuDocuments.progress", {
             count,
-            total: kinds.length,
+            total,
           })}
           style={[styles.track, { backgroundColor: colors.surfaceRaised }]}
         >
@@ -58,7 +61,7 @@ export default function MyDocumentsScreen() {
             style={[
               styles.fill,
               {
-                width: `${(count / kinds.length) * 100}%`,
+                width: `${(total ? count / total : 0) * 100}%`,
                 backgroundColor: colors.success,
               },
             ]}
@@ -69,7 +72,15 @@ export default function MyDocumentsScreen() {
         <Text accessibilityRole="header" style={styles.sectionTitle}>
           {t("menuDocuments.yourDocuments")}
         </Text>
-        {kinds.map((kind) => (
+        {pending ? <>
+          <Text tone="secondary">{t("menuDocuments.pendingVerification")}</Text>
+          {submitted.map(document => <DetailCard key={document.key}>
+            <Text style={styles.progressLabel}>{document.label}</Text>
+            <Text style={{ color: document.uploaded ? colors.warning : colors.textSecondary }}>
+              {t(document.uploaded ? "menuDocuments.pending" : "menuDocuments.notUploaded")}
+            </Text>
+          </DetailCard>)}
+        </> : kinds.map((kind) => (
           <DocumentCard key={kind} kind={kind} document={documents[kind]} />
         ))}
       </View>

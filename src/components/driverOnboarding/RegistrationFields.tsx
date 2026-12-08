@@ -1,6 +1,7 @@
+import Dropdown from '@/components/inputs/Dropdown/Dropdown';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Checkbox, Dropdown, Text, TextInput } from '@/components/ui';
+import { Checkbox, Text, TextInput } from '@/components/ui';
 import { useAppTranslation } from '@/hooks/useAppTranslation';
 import type { AddressAnswer, Answer, Answers, RegistrationField } from '@/interface/driverRegistration.type';
 import { isAddressAnswer, isFileAnswer } from '@/utils/registrationValidation';
@@ -28,16 +29,19 @@ export default function RegistrationFields({ fields, answers, email, token, onCh
       editable={false} error={error} hint={t('driverRegistration.fields.verifiedEmail')} />;
     switch (field.type) {
       case 'file': return <RegistrationFileField key={field.key} label={field.label} value={isFileAnswer(value) ? value : undefined}
-        token={token} onChange={change} expiry={field.expiry} required={field.required} error={error}
+        actionLabel={t(field.key === 'profile_photo' ? 'driverOnboarding.photoAction' : field.key.endsWith('_back') ? 'driverOnboarding.backAction' : 'driverOnboarding.frontAction')}
+        token={token} onChange={change} imagesOnly={field.key === 'profile_photo'} large={field.key === 'profile_photo'} expiry={field.expiry} required={field.required} error={error}
         onApiError={onApiError} onBusyChange={onBusyChange} disabled={disabled} />;
       case 'checkbox': return <View key={field.key}>
         <Checkbox label={label} value={value === true} onValueChange={change} disabled={disabled} />
         {error && <Text tone="error" variant="caption">{error}</Text>}
       </View>;
-      case 'select': return <Dropdown key={field.key} label={label} value={stringValue} error={error}
-        options={field.options.map(option => ({ label: option, value: option }))} onValueChange={change} disabled={disabled} />;
+      case 'select': return <Dropdown key={field.key} label={label} error={error}
+        data={field.options} defaultValueIndex={field.options.indexOf(stringValue)}
+        placeHolder={t('ui.selectOption')} isSearchable={false}
+        onSelect={change} disabled={disabled} />;
       case 'date': return <OnboardingDateField key={field.key} label={label} value={stringValue} onChange={change}
-        allowPast={!/expiry|expires_on/i.test(field.key)} testID={`registration-${field.key}`} error={error} disabled={disabled} />;
+        allowPast={!/expiry|expires_on|valid_until/i.test(field.key)} testID={`registration-${field.key}`} error={error} disabled={disabled} />;
       case 'address': {
         const address: AddressAnswer = isAddressAnswer(value) ? value : { line1: '', city: '', country: '' };
         return <View key={field.key} style={styles.address}>

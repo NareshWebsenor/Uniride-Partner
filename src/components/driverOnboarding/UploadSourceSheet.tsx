@@ -14,6 +14,7 @@ type UploadSourceSheetProps = {
   onClose: () => void;
   onCamera: () => void;
   onGallery: () => void;
+  onFiles: () => void;
   onDelete: () => void;
 };
 
@@ -23,6 +24,7 @@ export default function UploadSourceSheet({
   onClose,
   onCamera,
   onGallery,
+  onFiles,
   onDelete,
 }: UploadSourceSheetProps) {
   const { t } = useAppTranslation();
@@ -73,6 +75,25 @@ export default function UploadSourceSheet({
           </View>
           <Text style={styles.optionLabel}>
             {t('driverRegistration.uploads.galleryOption')}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          testID="upload-option-files"
+          accessibilityRole="button"
+          accessibilityLabel={t('driverRegistration.uploads.filesOption')}
+          onPress={onFiles}
+          style={styles.optionCard}
+        >
+          <View style={[styles.iconCircle, styles.primaryCircle]}>
+            <Ionicons
+              name="document-text-outline"
+              size={wp('5.5%')}
+              color={colors.descriptionText}
+            />
+          </View>
+          <Text style={styles.optionLabel}>
+            {t('driverRegistration.uploads.filesOption')}
           </Text>
         </Pressable>
 

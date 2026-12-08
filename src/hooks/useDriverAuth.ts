@@ -5,6 +5,7 @@ import { useAppTranslation } from "@/hooks/useAppTranslation";
 import { useRetryCountdown } from "@/hooks/useRetryCountdown";
 import {
   loginDriver,
+  loadRegistrationForm,
   sendEmailCode,
   setRegistrationPassword,
   setRegistrationPhone,
@@ -25,6 +26,7 @@ import {
   useRegistrationStore,
 } from "@/store/registrationStore";
 import { driverErrorMessage } from "@/utils/driverApiError";
+import type { ApplicationState, RegistrationCredential } from "@/interface/driverRegistration.type";
 import type { TRootStack } from "@/interface/navigation.type";
 import { clearRegistrationEntry } from "@/service/registrationEntry";
 import { countries, type Country } from "@/screens/auth/OtpVerificationSteps";
@@ -55,9 +57,57 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
   const [lockedUntil, setLockedUntil] = useState(0);
   const lock = useRef(false);
   const mounted = useRef(true);
+  const verifiedCredential = useRef<RegistrationCredential | null>(null);
+  const verifiedPhoneCredential = useRef<RegistrationCredential | null>(null);
   const resend = useRetryCountdown(resendAt);
   const phoneResend = useRetryCountdown(phoneResendAt);
   const cooldown = useRetryCountdown(lockedUntil);
+
+  const openStatus = async (state: ApplicationState, applicationId: string, applicationEmail: string) => {
+    await clearRegistrationCredential();
+    verifiedCredential.current = null;
+    if (state === "active") {
+      await clearRegistrationDraft();
+      if (mounted.current) {
+        setRegister(false);
+        setStep("entry");
+        setError(t("driverRegistration.activeNotice"));
+      }
+    } else if (state === "pending_review" || state === "activation_pending") {
+      await saveRegistrationStatus(applicationId, applicationEmail, state);
+      if (mounted.current) navigation.reset({ index: 0, routes: [{
+        name: "MainStack",
+      }] });
+    }
+  };
+
+  const resumeRegistration = async (credential: RegistrationCredential) => {
+    const form = await loadRegistrationForm(credential.token);
+    if (!mounted.current) return;
+    if (form.state !== "invited" && form.state !== "changes_requested") {
+      await openStatus(form.state, form.application_id, form.email);
+      return;
+    }
+    const refreshed: RegistrationCredential = {
+      ...credential,
+      passwordSet: form.password_set ?? credential.passwordSet ?? false,
+      phoneRequired: form.phone_required ?? credential.phoneRequired ?? false,
+      phoneVerified: form.phone_verified ?? credential.phoneVerified ?? false,
+      ...(form.expires_at ? { expiresAt: form.expires_at } : {}),
+    };
+    await saveRegistrationCredential(refreshed);
+    if (!mounted.current) return;
+    verifiedCredential.current = refreshed;
+    setEmail(refreshed.email);
+    setPhoneRequired(Boolean(refreshed.phoneRequired));
+    setPhoneVerified(Boolean(refreshed.phoneVerified));
+    setPasswordSaved(Boolean(refreshed.passwordSet));
+    setRegister(true);
+    setCode("");
+    if (refreshed.phoneRequired && !refreshed.phoneVerified) setStep("mobile");
+    else if (refreshed.passwordSet) navigation.replace("DriverRegistrationScreen");
+    else setStep("password");
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -69,18 +119,9 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
         const credential = await getRegistrationCredential();
         if (!mounted.current) return;
         if (credential) {
-          const needsPhone = Boolean(
-            credential.phoneRequired && !credential.phoneVerified,
-          );
-          if (credential.passwordSet && !needsPhone) {
-            navigation.replace("DriverRegistrationScreen");
-            return;
-          }
           setEmail(credential.email);
-          setPhoneRequired(Boolean(credential.phoneRequired));
-          setPhoneVerified(Boolean(credential.phoneVerified));
           setRegister(true);
-          setStep(needsPhone ? "mobile" : "password");
+          await resumeRegistration(credential);
           return;
         }
         const saved = useRegistrationStore.getState().draft;
@@ -92,8 +133,7 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
             index: 0,
             routes: [
               {
-                name: "RegistrationStatusScreen",
-                params: { state: saved.status, email: saved.email },
+                name: "MainStack",
               },
             ],
           });
@@ -102,8 +142,19 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
           setRegister(true);
         }
       })()
-        .catch(() => {
-          if (mounted.current) setError(t("driverRegistration.restoreFailed"));
+        .catch(async failure => {
+          if (!mounted.current) return;
+          setError(failure instanceof DriverApiError ? driverErrorMessage(failure) : t("driverRegistration.restoreFailed"));
+          if (failure instanceof DriverApiError && failure.status === 429) {
+            setLockedUntil(Date.now() + (failure.retryAfterSeconds ?? 60) * 1000);
+          }
+          if (failure instanceof DriverApiError && [401, 409].includes(failure.status)) {
+            verifiedCredential.current = null;
+            verifiedPhoneCredential.current = null;
+            setStep("entry");
+            try { await clearRegistrationCredential(); }
+            catch { if (mounted.current) setError(t("driverRegistration.storageFailed")); }
+          }
         })
         .finally(() => {
           lock.current = false;
@@ -135,6 +186,8 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
         [401, 409].includes(failure.status) &&
         register
       ) {
+        verifiedCredential.current = null;
+        verifiedPhoneCredential.current = null;
         setStep("entry");
         setCode("");
         setPhoneCode("");
@@ -159,6 +212,7 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
       const normalizedEmail = email.trim().toLowerCase();
       const response = await sendEmailCode({ email: normalizedEmail });
       if (!mounted.current) return;
+      verifiedCredential.current = null;
       setEmail(normalizedEmail);
       // Explicitly requested development convenience; never use outside DEV.
       const developmentCode = response.development_code ?? "";
@@ -173,61 +227,32 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
   const verify = () => {
     if (!/^\d{4}$/.test(code)) return;
     void run(async () => {
+      // A retry after /form failed reuses the newly issued token; the OTP may already be consumed.
+      if (verifiedCredential.current?.email === email) {
+        await resumeRegistration(verifiedCredential.current);
+        return;
+      }
       const response = await verifyEmailCode(email, code);
       if (!mounted.current) return;
-      setCode("");
-      if (
-        response.state === "invited" ||
-        response.state === "changes_requested"
-      ) {
+      if (response.state === "invited" || response.state === "changes_requested") {
         setPassword("");
         setConfirm("");
         setPasswordSaved(false);
         setPhoneCode("");
-        setPhoneRequired(response.phone_required);
-        setPhoneVerified(response.phone_verified);
-        await saveRegistrationCredential({
+        const credential: RegistrationCredential = {
           token: response.token,
           applicationId: response.application_id,
           email,
           phoneRequired: response.phone_required,
           phoneVerified: response.phone_verified,
-        });
+        };
+        verifiedCredential.current = credential;
+        await saveRegistrationCredential(credential);
         await clearRegistrationEntry();
-        if (mounted.current) {
-          setStep(
-            response.phone_required && !response.phone_verified
-              ? "mobile"
-              : "password",
-          );
-        }
+        await resumeRegistration(credential);
       } else {
-        await clearRegistrationCredential();
-        if (response.state === "active") {
-          await clearRegistrationDraft();
-          if (mounted.current) {
-            setRegister(false);
-            setStep("entry");
-            setError(t("driverRegistration.activeNotice"));
-          }
-        } else {
-          await saveRegistrationStatus(
-            response.application_id,
-            email,
-            response.state,
-          );
-          if (mounted.current) {
-            navigation.reset({
-              index: 0,
-              routes: [
-                {
-                  name: "RegistrationStatusScreen",
-                  params: { state: response.state, email },
-                },
-              ],
-            });
-          }
-        }
+        setCode("");
+        await openStatus(response.state, response.application_id, email);
       }
     });
   };
@@ -247,6 +272,7 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
       const response = await setRegistrationPhone(credential.token, nextPhone);
       if (!mounted.current) return;
       const developmentCode = response.development_code ?? "";
+      verifiedPhoneCredential.current = null;
       setFormattedPhone(response.phone || nextPhone);
       setPhoneCode(
         __DEV__ && /^\d{4}$/.test(developmentCode) ? developmentCode : "",
@@ -262,7 +288,6 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
         email.trim().toLowerCase(),
         loginPassword,
       );
-      console.log("login -->", response);
 
       if (!mounted.current) return;
       await clearRegistrationCredential();
@@ -314,19 +339,22 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
         if (!credential || credential.email !== email) {
           throw new DriverApiError(401, "session_expired");
         }
+        if (verifiedPhoneCredential.current?.token === credential.token) {
+          await resumeRegistration(verifiedPhoneCredential.current);
+          if (mounted.current) setPhoneCode("");
+          return;
+        }
         const response = await verifyRegistrationPhone(
           credential.token,
           phoneCode,
         );
         if (!mounted.current) return;
         setPhoneVerified(true);
-        setPhoneCode("");
-        await saveRegistrationCredential({
-          ...credential,
-          phone: response.phone,
-          phoneVerified: true,
-        });
-        if (mounted.current) setStep("password");
+        const nextCredential = { ...credential, phone: response.phone, phoneVerified: true };
+        verifiedPhoneCredential.current = nextCredential;
+        await saveRegistrationCredential(nextCredential);
+        await resumeRegistration(nextCredential);
+        if (mounted.current) setPhoneCode("");
       });
     } else if (step === "password") {
       if (passwordSaved && !password && !confirm) {

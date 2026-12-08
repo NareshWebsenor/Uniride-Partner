@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/authStore';
 import { createDemoOffer, useHomeRideStore } from '@/store/homeRideStore';
 
 const store = () => useHomeRideStore.getState();
@@ -16,6 +17,8 @@ const arrive = () => {
 };
 
 beforeEach(() => {
+  useAuthStore.setState({ token: 'test-session', sessionExpiresAt: 9999999999999,
+    driverProfile: { id: 'driver', name: 'Test', email: 'test@example.invalid', status: 'active' } });
   jest.useFakeTimers();
   jest.setSystemTime(100_000);
   store().reset();
@@ -152,4 +155,26 @@ test('reset clears the active ride and all pending demo work', () => {
   store().reset();
   advanceTo(400_000);
   expect(store().ride).toEqual({ status: 'offline' });
+});
+
+test.each(['pending_review', 'activation_pending', 'suspended', undefined])('backend status %s cannot go online or receive orders', status => {
+  useAuthStore.setState({ driverProfile: { id: 'driver', name: 'Test', email: 'test@example.invalid', status } });
+  store().goOnline();
+  store().receiveOffer(createDemoOffer(100_000));
+  advanceTo(105_000);
+  expect(store().ride.status).toBe('offline');
+});
+
+test('missing/expired session blocks even an active profile; loss of approval resets online state', () => {
+  useAuthStore.setState({ token: null });
+  store().goOnline();
+  expect(store().ride.status).toBe('offline');
+  useAuthStore.setState({ token: 'test-session', sessionExpiresAt: 99_000 });
+  store().goOnline();
+  expect(store().ride.status).toBe('offline');
+  useAuthStore.setState({ sessionExpiresAt: 200_000 });
+  store().goOnline();
+  expect(store().ride.status).toBe('online');
+  useAuthStore.setState({ driverProfile: null });
+  expect(store().ride.status).toBe('offline');
 });

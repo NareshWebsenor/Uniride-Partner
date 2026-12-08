@@ -4,4 +4,4 @@ import type { RegistrationField } from '@/interface/driverRegistration.type';
 export const isRegistrationPhoneKey = (key: string) =>
   ['phone', 'phone_number', 'mobile', 'mobile_number'].includes(key);
 export const isLocalOnlyPhoneField = (field: RegistrationField) =>
-  field.type === 'tel' || isRegistrationPhoneKey(field.key);
+  isRegistrationPhoneKey(field.key);

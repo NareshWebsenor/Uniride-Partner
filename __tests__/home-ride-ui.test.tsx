@@ -1,9 +1,10 @@
+import { useAuthStore } from '@/store/authStore';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import { AccessibilityInfo, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import HomeScreen from '@/screens/main/tab/HomeScreen';
-import { Button } from '@/components/ui';
+import { Button, ToastProvider } from '@/components/ui';
 import { ScaledTextInput } from '@/components/ui/Typography';
 import SwipeAction from '@/components/ui/SwipeAction';
 import { useHomeRideStore } from '@/store/homeRideStore';
@@ -19,6 +20,8 @@ jest.mock('@react-navigation/native', () => ({
 let tree: Renderer.ReactTestRenderer;
 const originalState = AppState.currentState;
 beforeEach(async () => {
+  useAuthStore.setState({ token: 'test-session', sessionExpiresAt: 9999999999999,
+    driverProfile: { id: 'driver', name: 'Test', email: 'test@example.invalid', status: 'active' } });
   jest.useFakeTimers();
   jest.setSystemTime(100000);
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
@@ -33,7 +36,7 @@ afterEach(async () => {
 });
 const mount = async () => {
   await act(async () => {
-    tree = Renderer.create(<SafeAreaProvider><HomeScreen /></SafeAreaProvider>);
+    tree = Renderer.create(<SafeAreaProvider><ToastProvider><HomeScreen /></ToastProvider></SafeAreaProvider>);
   });
 };
 const press = async (title: string) => {
@@ -71,5 +74,15 @@ test('request expiry returns to online panel and language changes keep working',
   await act(async () => { await i18n.changeLanguage('es'); });
   expect(tree.root.findAllByType(Button).some(node => node.props.title === 'Desconectarse')).toBe(true);
   await press('Desconectarse');
+  expect(useHomeRideStore.getState().ride.status).toBe('offline');
+});
+
+test('pending account keeps Home layout but Online shows verification toast and receives no order', async () => {
+  useAuthStore.setState({ token: null, driverProfile: null });
+  await mount();
+  await press('Go Online');
+  expect(useHomeRideStore.getState().ride.status).toBe('offline');
+  expect(JSON.stringify(tree.toJSON())).toContain('Your account is not verified.');
+  await act(async () => jest.advanceTimersByTime(6000));
   expect(useHomeRideStore.getState().ride.status).toBe('offline');
 });

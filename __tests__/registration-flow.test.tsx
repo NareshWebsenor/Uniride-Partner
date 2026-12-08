@@ -14,7 +14,7 @@ import {
   saveRegistrationVehicle,
   setRegistrationDriveMode,
   submitRegistration,
-  verifyInvitationCode,
+  saveRegistrationPreferences,
 } from '@/service/rest/auth';
 import { DriverApiError } from '@/service/rest/driverClient';
 import type {
@@ -42,7 +42,7 @@ jest.mock('@/service/rest/auth', () => ({
   loadVehicleOptions: jest.fn(),
   saveRegistrationVehicle: jest.fn(),
   setRegistrationDriveMode: jest.fn(),
-  verifyInvitationCode: jest.fn(),
+  saveRegistrationPreferences: jest.fn(),
   submitRegistration: jest.fn(),
 }));
 
@@ -79,6 +79,13 @@ function form(): RegistrationForm {
   };
 }
 const catalog: VehicleOptions = {
+  categories: [{ category_id: 'sedan', name: 'Sedan' }],
+  amenities: [],
+  form: [
+    { key: 'color', group: 'basic', label: 'Color', required: true, parts: [] },
+    { key: 'manufacturing_year', group: 'basic', label: 'Year', required: true, parts: [] },
+    { key: 'insurance', group: 'document', label: 'Insurance', required: true, parts: ['number', 'valid_until', 'file'] },
+  ],
   types: [{ type_id: 'car', name: 'Car' }],
   brands: [{ brand_id: 'brand', type_id: 'car', name: 'Brand' }],
   models: [
@@ -99,12 +106,12 @@ function vehicle(): VehicleDraft {
     type_id: 'car',
     brand_id: 'brand',
     model_id: 'model',
+    category_id: 'sedan',
     year: '2022',
     registration_number: 'dl 01 ab 1234',
     colour: 'White',
     documents: {
-      registration_certificate: { name: 'rc.pdf' },
-      insurance: { name: 'insurance.pdf', expires_on: '2099-12-31' },
+      insurance: { number: 'POL-123', file: 'insurance.pdf', valid_until: '2099-12-31' },
     },
   };
 }
@@ -123,18 +130,19 @@ const mount = async () => {
 const next = async () => {
   await act(async () => result.next());
 };
-const chooseFleetAndOpenForm = async (invitationRequired = false) => {
-  jest.mocked(setRegistrationDriveMode).mockResolvedValueOnce({
-    invitation_code_required: invitationRequired,
-  });
+const choosePreferences = async () => {
+  expect(result.step).toBe('services');
+  await act(async () => useRegistrationStore.getState().setServices(['ride', 'chauffeur']));
+  await next();
+  expect(result.step).toBe('workPreference');
+  await act(async () => useRegistrationStore.getState().setDriverType('freelance'));
+  await next();
+  expect(saveRegistrationPreferences).toHaveBeenLastCalledWith(credential.token, ['ride', 'chauffeur'], 'freelance');
+};
+const chooseFleetAndOpenForm = async () => {
   await act(async () => useRegistrationStore.getState().setDriveMode('fleet_partner'));
   await next();
-  if (invitationRequired) {
-    expect(result.step).toBe('invitation');
-    await act(async () => result.setInvitationCode('123456'));
-    await next();
-    expect(verifyInvitationCode).toHaveBeenCalledWith(credential.token, '123456');
-  }
+  await choosePreferences();
   expect(result.step).toBe('form');
 };
 const fillPersonalAndReview = async () => {
@@ -158,16 +166,16 @@ beforeEach(async () => {
   jest.mocked(loadVehicleOptions).mockResolvedValue(catalog);
   jest
     .mocked(setRegistrationDriveMode)
-    .mockResolvedValue({ invitation_code_required: false });
+    .mockImplementation(async (_token, drive_mode) => ({ drive_mode }));
   jest
-    .mocked(verifyInvitationCode)
-    .mockResolvedValue({ invitation_code_accepted: true });
+    .mocked(saveRegistrationPreferences)
+    .mockImplementation(async (_token, preferred_services, preferred_driver_type) => ({ preferred_services, preferred_driver_type }));
   jest
     .mocked(saveRegistrationVehicle)
-    .mockResolvedValue({ drive_mode: 'own_vehicle', vehicle: {} });
+    .mockResolvedValue({ id: credential.applicationId, state: 'pending_review' });
   jest
     .mocked(submitRegistration)
-    .mockResolvedValue({ id: credential.applicationId, state: 'pending_review' });
+    .mockResolvedValue({ id: credential.applicationId, state: 'pending_review', fleet_required: false });
 });
 afterEach(async () => {
   await act(async () => tree?.unmount());
@@ -194,9 +202,9 @@ test('loads token-scoped form, starts at mode, and preserves local edits', async
   expect(mockNavigation.reset).not.toHaveBeenCalled();
 });
 
-test('fleet submission with invitation code verifies 6-digit code, enforces Terms, and submits accept_terms: true', async () => {
+test('company flow saves preferences, enforces Terms, and submits driver answers only', async () => {
   await mount();
-  await chooseFleetAndOpenForm(true);
+  await chooseFleetAndOpenForm();
   await next();
   expect(result.step).toBe('form');
   expect(result.fieldErrors.first_name).toBeTruthy();
@@ -224,8 +232,7 @@ test('fleet submission with invitation code verifies 6-digit code, enforces Term
     index: 0,
     routes: [
       {
-        name: 'RegistrationStatusScreen',
-        params: { state: 'pending_review', email: credential.email },
+        name: 'MainStack',
       },
     ],
   });
@@ -255,7 +262,7 @@ test.each<{ type: RegistrationField['type']; value: Answer }>([
     });
     jest.mocked(loadRegistrationForm).mockResolvedValue(response);
     await mount();
-    await chooseFleetAndOpenForm(false);
+    await chooseFleetAndOpenForm();
     expect(result.fieldErrors).toEqual({});
     await next();
     expect(result.fieldErrors.licence).toBeTruthy();
@@ -274,157 +281,105 @@ test.each<{ type: RegistrationField['type']; value: Answer }>([
   },
 );
 
-test('own vehicle opens hub -> step-by-step vehicle wizard -> hub -> profile -> hub -> review and submits', async () => {
-  await mount();
-  await act(async () =>
-    useRegistrationStore.getState().setDriveMode('own_vehicle'),
-  );
-  await next();
-  expect(setRegistrationDriveMode).toHaveBeenCalledWith(
-    credential.token,
-    'own_vehicle',
-  );
-  expect(loadVehicleOptions).toHaveBeenCalledWith(credential.token);
-  expect(result.step).toBe('hub');
-  expect(result.vehicleDone).toBe(false);
-  expect(result.profileDone).toBe(false);
-
-  await act(async () => result.openVehicleStep());
-  expect(result.step).toBe('vehicleType');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car' }));
-  await next();
-  expect(result.step).toBe('vehicleBrand');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand' }));
-  await next();
-  expect(result.step).toBe('vehicleModel');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model' }));
-  await next();
-  expect(result.step).toBe('vehicleFields');
-  await next();
-  expect(result.vehicleErrors.insurance).toBeTruthy();
-  expect(submitRegistration).not.toHaveBeenCalled();
-
-  await act(async () => useRegistrationStore.getState().setVehicle(vehicle()));
-  await next();
-  expect(saveRegistrationVehicle).toHaveBeenCalledWith(credential.token, {
-    model_id: 'model',
-    year: 2022,
-    registration_number: 'DL 01 AB 1234',
-    colour: 'White',
-    documents: vehicle().documents,
-  });
-  expect(result.step).toBe('hub');
-  expect(result.vehicleDone).toBe(true);
-
-  await act(async () => result.openProfileStep());
-  expect(result.step).toBe('form');
-  await act(async () =>
-    useRegistrationStore.getState().updateAnswer('first_name', 'Test'),
-  );
-  await next();
-  expect(result.step).toBe('hub');
-  expect(result.profileDone).toBe(true);
-
-  await next();
-  expect(result.step).toBe('review');
-  await act(async () => result.setAgreed(true));
-  await next();
-  expect(submitRegistration).toHaveBeenCalledWith({
-    token: credential.token,
-    answers: { first_name: 'Test' },
-    accept_terms: true,
-  });
-});
-
-test('own vehicle steps through category, fuel, and dynamic vehicle-options fields in locked order and stays on error', async () => {
-  const dynamicCatalog: VehicleOptions = {
-    types: [{ type_id: 'car', name: 'Car', image_url: '/v1/driver-registration/catalog-images/car.jpg' }],
-    brands: [{ brand_id: 'brand', type_id: 'car', name: 'Brand', image_url: null }],
-    models: [{ model_id: 'model', brand_id: 'brand', type_id: 'car', name: 'Model', passenger_capacity: 4, luggage_capacity: 2, fuel_types: [{ fuel_type_id: 'petrol', name: 'Petrol' }] }],
-    categories: [{ category_id: 'sedan', name: 'Sedan', image_url: null }],
-    fields: [
-      { key: 'vehicle_registration_certificate_rc', label: 'RC', type: 'file', required: true, enabled: true, options: [], expiry: false },
-      { key: 'vehicle_insurance', label: 'Insurance', type: 'file', required: true, enabled: true, options: [], expiry: false },
-      { key: 'insurance_expiry', label: 'Insurance expiry', type: 'date', required: true, enabled: true, options: [], expiry: false },
-      { key: 'vehicle_photo_front', label: 'Front photo', type: 'file', required: true, enabled: true, options: [], expiry: false },
-    ],
+test.each([false, true])('own vehicle validates the complete category draft (fuel available: %s), submits driver before vehicle', async withFuel => {
+  const options = {
+    ...catalog,
+    models: catalog.models.map(model => ({ ...model, fuel_types: withFuel ? [{ fuel_type_id: 'petrol', name: 'Petrol' }] : [] })),
   };
-  jest.mocked(loadVehicleOptions).mockResolvedValueOnce(dynamicCatalog);
+  jest.mocked(loadVehicleOptions).mockResolvedValue(options);
   await mount();
   await act(async () => useRegistrationStore.getState().setDriveMode('own_vehicle'));
   await next();
-  expect(result.step).toBe('hub');
-
-  await act(async () => result.openVehicleStep());
-  expect(result.step).toBe('vehicleType');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car' }));
+  expect(loadVehicleOptions).not.toHaveBeenCalled();
+  await choosePreferences();
+  expect(result.step).toBe('form');
+  expect(loadVehicleOptions).not.toHaveBeenCalled();
+  jest.mocked(submitRegistration).mockResolvedValueOnce({ id: credential.applicationId, state: 'invited', fleet_required: true });
+  await fillPersonalAndReview();
   await next();
-  expect(result.step).toBe('vehicleBrand');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand' }));
-  await next();
-  expect(result.step).toBe('vehicleModel');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model' }));
-  await next();
-  expect(result.step).toBe('vehicleCategory');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model', category_id: 'sedan' }));
-  await next();
-  expect(result.step).toBe('vehicleFuel');
-  await act(async () => result.updateVehicle({ ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model', category_id: 'sedan', fuel_type_id: 'petrol' }));
-  await next();
+  expect(clearRegistrationCredential).not.toHaveBeenCalled();
   expect(result.step).toBe('vehicleFields');
-
-  await act(async () => useRegistrationStore.getState().setVehicle({
-    ...emptyVehicleDraft(), type_id: 'car', brand_id: 'brand', model_id: 'model',
-    fuel_type_id: 'petrol', category_id: 'sedan',
-    year: '2023', registration_number: 'MH 01 AB 9999', colour: 'Black',
-  }));
   await next();
-  expect(result.step).toBe('vehicleFields');
-  expect(result.fieldErrors.vehicle_registration_certificate_rc).toBeTruthy();
-
-  await act(async () => {
-    result.updateAnswer('vehicle_registration_certificate_rc', { name: 'rc.pdf' });
-    result.updateAnswer('vehicle_insurance', { name: 'ins.pdf' });
-    result.updateAnswer('insurance_expiry', '2099-12-31');
-    result.updateAnswer('vehicle_photo_front', { name: 'front.jpg' });
-  });
-  jest.mocked(saveRegistrationVehicle).mockRejectedValueOnce(
-    new DriverApiError(400, 'invalid_vehicle', 'The vehicle details are not valid.'),
-  );
+  expect(Object.keys(result.vehicleErrors).length).toBeGreaterThan(0);
+  expect(saveRegistrationVehicle).not.toHaveBeenCalled();
+  const completeVehicle = { ...vehicle(), fuel_type_id: withFuel ? 'petrol' : '' };
+  await act(async () => result.updateVehicle(completeVehicle));
+  jest.mocked(saveRegistrationVehicle).mockRejectedValueOnce(new DriverApiError(400, 'invalid_vehicle', 'The vehicle details are not valid.'));
   await next();
   expect(result.step).toBe('vehicleFields');
   expect(result.error).toBe('The vehicle details are not valid.');
-  expect(result.vehicleDone).toBe(false);
+  await next();
+  expect(saveRegistrationVehicle).toHaveBeenLastCalledWith(credential.token, expect.objectContaining({
+    model_id: 'model', category_id: 'sedan', registration_number: 'DL 01 AB 1234',
+    colour: 'White', year: 2022, documents: completeVehicle.documents,
+  }));
+  expect(jest.mocked(saveRegistrationVehicle).mock.calls[1][1]).not.toHaveProperty('answers');
+  expect(mockNavigation.reset).toHaveBeenCalled();
+  expect(submitRegistration).toHaveBeenCalledTimes(1);
+  expect(submitRegistration).toHaveBeenCalledWith({ token: credential.token, answers: { first_name: 'Test' }, accept_terms: true });
+});
 
+test('preferences require a service and work type, preserve Back selection, and clear Staff on Own Vehicle', async () => {
+  await mount();
+  await act(async () => useRegistrationStore.getState().setDriveMode('fleet_partner'));
   await next();
-  expect(saveRegistrationVehicle).toHaveBeenLastCalledWith(credential.token, {
-    model_id: 'model',
-    category_id: 'sedan',
-    fuel_type_id: 'petrol',
-    year: 2023,
-    registration_number: 'MH 01 AB 9999',
-    colour: 'Black',
-    answers: {
-      vehicle_registration_certificate_rc: { name: 'rc.pdf' },
-      vehicle_insurance: { name: 'ins.pdf' },
-      insurance_expiry: '2099-12-31',
-      vehicle_photo_front: { name: 'front.jpg' },
-    },
-  });
-  expect(result.step).toBe('hub');
-  expect(result.vehicleDone).toBe(true);
+  await next();
+  expect(result.step).toBe('services');
+  expect(saveRegistrationPreferences).not.toHaveBeenCalled();
+  await act(async () => useRegistrationStore.getState().setServices(['chauffeur']));
+  await next();
+  await next();
+  expect(result.step).toBe('workPreference');
+  expect(saveRegistrationPreferences).not.toHaveBeenCalled();
+  await act(async () => useRegistrationStore.getState().setDriverType('salary'));
+  await act(async () => { result.back(); });
+  expect(result.step).toBe('services');
+  expect(result.draft?.services).toEqual(['chauffeur']);
+  await act(async () => { result.back(); });
+  expect(result.step).toBe('mode');
+  await act(async () => useRegistrationStore.getState().setDriveMode('own_vehicle'));
+  expect(result.draft?.driverType).toBeNull();
+  await next();
+  await next();
+  await next();
+  expect(result.step).toBe('workPreference');
+  expect(saveRegistrationPreferences).not.toHaveBeenCalled();
+});
 
-  await act(async () => result.openProfileStep());
-  await act(async () => result.updateAnswer('first_name', 'Test'));
-  await next();
-  await next();
-  await act(async () => result.setAgreed(true));
-  await next();
-  expect(submitRegistration).toHaveBeenCalledWith({
-    token: credential.token,
-    answers: { first_name: 'Test' },
-    accept_terms: true,
+test('resumed form prefills services and work preference, including correction reason', async () => {
+  jest.mocked(loadRegistrationForm).mockResolvedValue({
+    ...form(), state: 'changes_requested', reason: 'Replace blurry licence',
+    drive_mode: 'fleet_partner', preferred_services: ['chauffeur'], preferred_driver_type: 'salary_commission',
   });
+  await mount();
+  expect(result.step).toBe('services');
+  expect(result.draft?.services).toEqual(['chauffeur']);
+  expect(result.draft?.driverType).toBe('salary_commission');
+  expect(result.form?.reason).toBe('Replace blurry licence');
+  await next();
+  await next();
+  expect(saveRegistrationPreferences).toHaveBeenCalledWith(credential.token, ['chauffeur'], 'salary_commission');
+  expect(result.step).toBe('form');
+});
+
+test('preference failure stays on work screen and duplicate taps issue one pending request', async () => {
+  await mount();
+  await act(async () => useRegistrationStore.getState().setDriveMode('fleet_partner'));
+  await next();
+  await act(async () => useRegistrationStore.getState().setServices(['ride']));
+  await next();
+  await act(async () => useRegistrationStore.getState().setDriverType('salary'));
+  let rejectRequest!: (failure: Error) => void;
+  jest.mocked(saveRegistrationPreferences).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRequest = reject; }));
+  await act(async () => { result.next(); result.next(); });
+  expect(saveRegistrationPreferences).toHaveBeenCalledTimes(1);
+  expect(result.busy).toBe(true);
+  await act(async () => rejectRequest(new DriverApiError(400, 'validation_failed', 'Choose your preferences.')));
+  expect(result.step).toBe('workPreference');
+  expect(result.error).toBe('Choose your preferences.');
+  expect(result.draft?.driverType).toBe('salary');
+  await next();
+  expect(result.step).toBe('form');
 });
 
 test.each([401, 409])(
@@ -436,7 +391,7 @@ test.each([401, 409])(
         new DriverApiError(status, 'expired', 'Please verify your email again.'),
       );
     await mount();
-    await chooseFleetAndOpenForm(false);
+    await chooseFleetAndOpenForm();
     await fillPersonalAndReview();
     await next();
     expect(clearRegistrationCredential).toHaveBeenCalledTimes(1);
@@ -466,7 +421,7 @@ test('429 disables retry until server deadline and then permits submission', asy
       new DriverApiError(429, 'rate_limited', 'Wait briefly.', 3),
     );
   await mount();
-  await chooseFleetAndOpenForm(false);
+  await chooseFleetAndOpenForm();
   await fillPersonalAndReview();
   await next();
   expect(result.cooldown).toBe(3);
@@ -490,7 +445,7 @@ test('validation failure preserves editable draft and server message without suc
       ),
     );
   await mount();
-  await chooseFleetAndOpenForm(false);
+  await chooseFleetAndOpenForm();
   await fillPersonalAndReview();
   await next();
   expect(result.error).toBe('Driving licence is required.');
@@ -517,10 +472,48 @@ test.each(['pending_review', 'activation_pending'] as const)(
     await mount();
     expect(result.form).toBeNull();
     expect(mockNavigation.replace).toHaveBeenCalledWith(
-      'RegistrationStatusScreen',
-      { state, email: credential.email },
+      'MainStack',
     );
     expect(clearRegistrationCredential).toHaveBeenCalledTimes(1);
     expect(submitRegistration).not.toHaveBeenCalled();
   },
 );
+
+test.each(['invited', 'changes_requested'] as const)('resumes saved driver fields in %s at vehicle step', async state => {
+  jest.mocked(loadRegistrationForm).mockResolvedValue({ ...form(), state,
+    drive_mode: 'own_vehicle', fleet_required: true, driver_fields_submitted: true,
+    answers: { first_name: 'Server' }, terms_accepted: true });
+  await mount();
+  expect(result.step).toBe('vehicleFields');
+  expect(result.draft?.answers.first_name).toBe('Server');
+  expect(loadVehicleOptions).toHaveBeenCalledTimes(1);
+  expect(submitRegistration).not.toHaveBeenCalled();
+  expect(clearRegistrationCredential).not.toHaveBeenCalled();
+});
+test('vehicle GET retry does not resubmit accepted driver fields or clear invitation', async () => {
+  await mount();
+  await chooseFleetAndOpenForm();
+  await fillPersonalAndReview();
+  // Server flag is authoritative even if the local mode snapshot differs.
+  jest.mocked(submitRegistration).mockResolvedValueOnce({ id: credential.applicationId, state: 'changes_requested', fleet_required: true });
+  jest.mocked(loadVehicleOptions).mockRejectedValueOnce(new DriverApiError(503, 'unavailable'));
+  await next();
+  expect(result.step).toBe('review');
+  expect(result.error).toBeTruthy();
+  expect(clearRegistrationCredential).not.toHaveBeenCalled();
+  await next();
+  expect(result.step).toBe('vehicleFields');
+  expect(submitRegistration).toHaveBeenCalledTimes(1);
+  expect(loadVehicleOptions).toHaveBeenCalledTimes(2);
+});
+test('fleet_required false finishes even when local mode is Own Vehicle', async () => {
+  await mount();
+  await act(async () => useRegistrationStore.getState().setDriveMode('own_vehicle'));
+  await next();
+  await choosePreferences();
+  await fillPersonalAndReview();
+  await next();
+  expect(loadVehicleOptions).not.toHaveBeenCalled();
+  expect(saveRegistrationVehicle).not.toHaveBeenCalled();
+  expect(mockNavigation.reset).toHaveBeenCalled();
+});

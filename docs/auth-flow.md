@@ -26,13 +26,16 @@ guards `MainStack` and protected routes, redirecting missing/expired sessions to
   `phone_required`, `phone_verified`) → when `phone_required: true` and not
   verified, mobile number + 4-digit SMS OTP (`POST /v1/driver-registration/phone`
   and `POST /v1/driver-registration/phone/verify`) → Create password →
-  `DriverRegistrationScreen` (Select drive mode → 6-digit Fleet invitation code
-  when `invitation_code_required: true` or Own vehicle options → dynamic personal/document
-  form → Review + Terms & Submit with `accept_terms: true`) → Under review.
+  `DriverRegistrationScreen` (Company/Own Vehicle → Services → Work Preference
+  → driver-fields → Review + Terms + driver-fields/submit → vehicle-fields + vehicle-fields/submit only when `fleet_required: true`) → Under review.
 - Create password calls `POST /v1/driver-registration/password` with `{ token, password }`
   and advances to `DriverRegistrationScreen` only after `{ password_set: true }`.
   Confirm password is never sent. Both inputs are memory-only and cleared after success;
-  the credential stores only non-secret progress markers to resume cleanly.
+  the credential stores only non-secret progress markers to resume cleanly. After email
+  verification, phone verification and restart, `/driver-fields.password_set` determines
+  whether password setup can be skipped. Required phone verification takes priority.
+  A failed form fetch can retry with the verified credential without consuming
+  the same OTP twice.
 - `email-code` sends `{ email }`. `first_name` and `last_name` are collected in the
   dynamic driver form (`#9`), while `email` and `phone` are never submitted inside `answers`.
 - When `phone_required: false` (or already `phone_verified: true`), both mobile and
@@ -40,7 +43,8 @@ guards `MainStack` and protected routes, redirecting missing/expired sessions to
   calls `POST /v1/driver-registration/phone` and verifies the 4-digit code via
   `POST /v1/driver-registration/phone/verify` (`{ phone, phone_verified: true }`).
 - Google sign-in and Forgot password remain hidden/unavailable without driver backend
-  endpoints. Admin-only staff/hybrid/freelancer assignment is never offered.
+  endpoints. Staff/Hybrid/Freelancer are collected only as preferences in Module 3;
+  final assignment belongs to the admin. Own Vehicle hides Staff.
 
 ## API and environment
 
@@ -93,12 +97,12 @@ native identity or permission change is required by this integration.
 
 ## Email verification and state routing
 
-`email-code` receives the names and email, then sends a six-digit code valid for ten minutes. Resend is disabled for
+`email-code` receives only email, then sends a four-digit code valid for ten minutes. Resend is disabled for
 60 seconds after a successful request; only the newest code is accepted by the
 server. A 429 extends the lock using `Retry-After`, including HTTP-date headers.
 The countdown uses wall-clock deadlines so background/resume does not reset it.
 
-At the user's explicit request, a valid six-digit `development_code` autofills
+At the user's explicit request, a valid four-digit `development_code` autofills
 only in `__DEV__`. Production discards the field and relies on emailed codes.
 Code verification is still performed by the API; there is no local acceptance.
 
@@ -112,7 +116,8 @@ Code verification is still performed by the API; there is no local acceptance.
 
 After submit or reinstall, status is checked through email → code → verify again.
 The app does not poll with a consumed registration token. In-app activation/deep
-links are not implemented; follow the approval email for any remaining browser activation steps.
+links are not implemented. Normal approval activates the account immediately;
+only legacy invitations without an app password use browser activation.
 
 ## Secure sessions and failures
 
@@ -160,6 +165,13 @@ apply to app-authored copy; server labels/options/messages are shown verbatim.
 not indicate that the active API authentication path is a preview.
 
 ## Verification and remaining integration
+
+December 2026 registration update: auth resume tests pass 31/31; combined focused
+suites pass 235/235. Separate Services/Work Preference screens, dynamic vehicle
+contract and complete baseline evidence are documented in
+[Module 3 — Driver Onboarding](driver-onboarding.md#verification).
+Live-account and physical-device completion remain unverified.
+
 
 Phone endpoint/Continue update: `yarn test --watchman=false --runInBand
 __tests__/driver-api.test.ts __tests__/partner-auth.test.tsx` passes 69/69 tests.

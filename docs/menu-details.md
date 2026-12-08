@@ -5,6 +5,11 @@ auth, document verification, push delivery aur support backend abhi preview/defe
 
 ## Flow aur data
 
+- Pending registration → My documents: backend field labels and uploaded counts
+  from the submitted summary; uploaded documents show Pending until an explicit
+  backend document-verification contract is integrated. No fabricated Verified
+  badges or server-file preview URLs. Profile checkmark requires an active
+  backend profile and valid login session.
 - Menu → My documents: driving licence/Government ID, actual selected files ka count,
   upload state aur View. Empty documents existing onboarding form open karte hain.
 - Menu → Vehicle details: committed make/model/variant/year/type aur RC number.

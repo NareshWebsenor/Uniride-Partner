@@ -1,3 +1,5 @@
+import { clearRegistrationDraft, saveRegistrationStatus, useRegistrationStore } from '@/store/registrationStore';
+import { ToastProvider } from '@/components/ui';
 import React from 'react';
 import '@/localizations';
 import Renderer, { act } from 'react-test-renderer';
@@ -34,7 +36,8 @@ const flushPromises = async () => {
   }
 };
 
-beforeEach(() => {
+beforeEach(async () => {
+  await clearRegistrationDraft();
   jest.clearAllMocks();
   jest.useFakeTimers();
   useThemeStore.setState(resolveTheme('light', 'light'));
@@ -52,9 +55,9 @@ test('Application starts at SplashScreen and transitions to LoginScreen when log
 
   await act(async () => {
     tree = Renderer.create(
-      <SafeAreaProvider>
+      <SafeAreaProvider><ToastProvider>
         <Application onRouteChange={onRouteChange} />
-      </SafeAreaProvider>,
+      </ToastProvider></SafeAreaProvider>,
     );
     await flushPromises();
   });
@@ -108,9 +111,9 @@ test('Application transitions from SplashScreen to MainStack when a valid sessio
 
   await act(async () => {
     tree = Renderer.create(
-      <SafeAreaProvider>
+      <SafeAreaProvider><ToastProvider>
         <Application onRouteChange={onRouteChange} />
-      </SafeAreaProvider>,
+      </ToastProvider></SafeAreaProvider>,
     );
     await flushPromises();
   });
@@ -130,4 +133,24 @@ test('Application transitions from SplashScreen to MainStack when a valid sessio
   await act(async () => {
     tree.unmount();
   });
+});
+
+test('pending submission restores Home without a session and keeps all five tabs', async () => {
+  await saveRegistrationStatus('application', 'test@example.invalid', 'pending_review');
+  useRegistrationStore.setState({ draft: null });
+  let tree!: Renderer.ReactTestRenderer;
+  await act(async () => {
+    tree = Renderer.create(<SafeAreaProvider><ToastProvider><Application /></ToastProvider></SafeAreaProvider>);
+    await flushPromises();
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(700);
+    await flushPromises();
+  });
+  expect(navigationRef.getCurrentRoute()?.name).toBe('Home');
+  expect(useAuthStore.getState().token).toBeFalsy();
+  expect(tree.root.findAllByProps({ testID: 'home-screen' }).length).toBeGreaterThan(0);
+  const main = navigationRef.getRootState().routes.find(route => route.name === 'MainStack');
+  expect(main?.state?.routes.map(route => route.name)).toEqual(['Home', 'Trips', 'Earnings', 'Inbox', 'Menu']);
+  await act(async () => tree.unmount());
 });

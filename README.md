@@ -20,8 +20,10 @@ See [Module 7 — Inbox aur Chat UI](docs/inbox.md).
 Driver auth APIs are integrated: email/password login + `GET /v1/driver/me` profile restore a secure session;
 registration uses email-only sign-up → 4-digit email OTP → conditional mobile +
 4-digit phone OTP (when `phone_required: true`) → create password → drive mode
-→ optional 6-digit fleet invitation code / own-vehicle catalog → dynamic
-application/vehicle form → Terms + submit → Under review. `email` and `phone`
+→ Services → Work Preference → driver category checklist/details → Terms + driver submit →
+vehicle category checklist/details + vehicle submit only when `fleet_required: true` → Under review.
+New endpoints require backend migration `0040_driver_fields_step.sql` and deployment
+(currently local-only). `email` and `phone`
 are excluded from `answers` (`first_name`/`last_name` come from dynamic form
 fields). Home rides remain a demo; biometric source remains deferred.
 

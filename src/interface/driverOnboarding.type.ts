@@ -67,10 +67,13 @@ export type OnboardingScreenProps<Route extends keyof TDriverOnboardingStack> =
 export interface OnboardingLayoutProps {
   title: string;
   description?: string;
+  consent?: ReactNode;
+  termsLayout?: boolean;
   children: ReactNode;
   onBack: () => void;
   onContinue: () => void;
   continueLabel?: string;
+  loading?: boolean;
   disabled?: boolean;
   testID: string;
 }

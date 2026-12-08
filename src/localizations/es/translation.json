@@ -474,6 +474,7 @@
     }
   },
   "ui": {
+    "dropdownEmpty": "No se encontraron opciones.",
     "loading": "Cargando…",
     "search": "Buscar",
     "clear": "Borrar",
@@ -801,15 +802,15 @@
     "upload": {
       "chooseHint": "Elige una foto o un archivo",
       "imagesHint": "Elige una foto",
-      "limit": "Imágenes o PDF, hasta 10 MB",
-      "imageLimit": "Imágenes de hasta 10 MB",
+      "limit": "Imágenes o PDF, hasta 5 MB",
+      "imageLimit": "Imágenes de hasta 5 MB",
       "replace": "Reemplazar {{label}}",
       "remove": "Eliminar {{label}}",
       "preview": "Selección: {{label}}",
       "selecting": "Abriendo archivos…",
       "invalidType": "Elige una imagen o un archivo PDF.",
       "invalidImage": "Elige un archivo de imagen.",
-      "tooLarge": "Elige un archivo de hasta 10 MB.",
+      "tooLarge": "Elige un archivo de hasta 5 MB.",
       "unreadable": "No se pudo leer este archivo. Elige otro.",
       "failed": "No se pudieron abrir los archivos. Inténtalo de nuevo."
     },
@@ -901,6 +902,7 @@
     "note": "El soporte de la aplicación no es un servicio de emergencias."
   },
   "menuDocuments": {
+    "pending": "Pendiente",
     "description": "Gestiona tus documentos de conducción y del vehículo.",
     "progress_one": "{{count}} de {{total}} documentos subidos",
     "progress_other": "{{count}} de {{total}} documentos subidos",
@@ -966,6 +968,7 @@
     "saving": "Guardando preferencia…"
   },
   "homeRide": {
+    "accountNotVerified": "Tu cuenta aún no está verificada.",
     "offline": "Desconectado",
     "online": "En línea",
     "offlineTitle": "Estás desconectado",
@@ -1013,6 +1016,31 @@
     "retryMap": "Reintentar"
   },
   "driverRegistration": {
+    "vehicleStepType": "Tipo de vehículo",
+    "vehicleStepBrand": "Marca",
+    "vehicleStepModel": "Modelo",
+    "vehicleStepCategory": "Categoría del vehículo",
+    "categories": {
+      "personal": "Datos personales",
+      "profile_photo": "Foto de perfil",
+      "driving_licence": "Permiso de conducir",
+      "government_id": "Documento de identidad",
+      "address_proof": "Comprobante de domicilio",
+      "driver_permit": "Permiso del conductor",
+      "background_check": "Verificación de antecedentes",
+      "medical_certificate": "Certificado médico",
+      "training_certificate": "Certificado de formación",
+      "work_authorization": "Permiso de trabajo",
+      "bank": "Datos bancarios",
+      "payment": "Datos de pago",
+      "model": "Modelo del vehículo"
+    },
+    "categoryDetailDescription": "Completa los datos siguientes para continuar.",
+    "categoryRemaining_one": "Completa {{count}} categoría obligatoria para continuar.",
+    "categoryRemaining_other": "Completa {{count}} categorías obligatorias para continuar.",
+    "categoryRemaining_zero": "Los datos obligatorios están listos. Continúa cuando termines.",
+    "categoryOptional": "Opcional",
+    "uploadTileHint": "Toma una foto o elige un archivo",
     "requestFailed": "No se pudo completar la solicitud. Inténtalo de nuevo.",
     "restoreFailed": "No se pudo recuperar tu registro. Inténtalo de nuevo.",
     "storageFailed": "El almacenamiento seguro no está disponible. Inténtalo de nuevo.",
@@ -1042,7 +1070,7 @@
     "loading": "Espera un momento…",
     "draftSaveFailed": "No se pudieron guardar los últimos cambios en este dispositivo. Mantén esta pantalla abierta e inténtalo de nuevo.",
     "corrections": "Cambios solicitados",
-    "fleet": "Conducir con un socio de flota",
+    "fleet": "Vehículo de la empresa",
     "fleetDescription": "Usa el vehículo de la empresa. No necesitas registrar un vehículo.",
     "own": "Conducir de forma independiente",
     "ownDescription": "Registra tu propio vehículo y sus documentos.",
@@ -1086,12 +1114,20 @@
       "verifiedEmail": "No puedes cambiar tu correo verificado."
     },
     "uploads": {
+      "pdfReady": "PDF subido",
+      "fileReady": "Archivo subido",
+      "previewUnavailable": "Vista previa no disponible. Elimina el archivo para elegir otro.",
+      "addPhoto": "Añadir foto",
+      "addFile": "Añadir foto/archivo",
+      "deleteFile": "Eliminar archivo",
+      "photoLimit": "JPEG, PNG o WebP. Máximo 5 MB por foto.",
       "choose": "Elegir archivo",
       "replace": "Cambiar archivo",
       "camera": "Tomar foto",
       "gallery": "Elegir foto",
       "cameraOption": "Cámara",
       "galleryOption": "Galería",
+      "filesOption": "Archivos",
       "deletePhoto": "Eliminar foto",
       "document": "Elegir documento",
       "title": "Subir documento",
@@ -1105,14 +1141,16 @@
       "failed": "No se pudo subir el archivo. Inténtalo de nuevo.",
       "pickFailed": "No se pudo abrir el selector. Revisa los permisos e inténtalo de nuevo.",
       "retry": "Reintentar subida",
-      "replaceHint": "El documento actual sigue seleccionado hasta que se suba el nuevo."
+      "replaceHint": "El documento actual sigue seleccionado hasta que se suba el nuevo.",
+      "documentOption": "Elegir documento",
+      "imagesLimit": "JPEG, PNG o WebP. Máximo 5 MB por foto y 10 fotos."
     },
     "vehicleHeading": "Tu vehículo",
     "vehicleCatalogEmpty": "No hay vehículos disponibles en este espacio de trabajo. Inténtalo más tarde.",
     "vehicleType": "Tipo de vehículo *",
     "vehicleBrand": "Marca *",
     "vehicleModel": "Modelo *",
-    "vehicleFuel": "Tipo de combustible (opcional)",
+    "vehicleFuel": "Tipo de combustible *",
     "vehicleFuelNone": "Sin seleccionar",
     "vehicleYear": "Año de fabricación *",
     "vehicleRegistration": "Número de matrícula *",
@@ -1122,14 +1160,56 @@
     "vehiclePollution": "Certificado de emisiones (opcional)",
     "vehicleRequired": "Este campo es obligatorio.",
     "vehicleInvalidChoice": "Elige una opción disponible.",
-    "vehicleYearError": "Introduce un año entre 1980 y {{year}}.",
+    "vehicleYearError": "Introduce un año entre 1950 y {{year}}.",
     "vehicleRegistrationError": "Introduce una matrícula de 2 a 20 caracteres.",
     "vehicleColourError": "Introduce un color de 1 a 40 caracteres.",
     "vehicleExpiryError": "Elige una fecha de vencimiento válida: hoy o posterior.",
     "tryShortly": "Servicio temporalmente no disponible. Vuelve a intentarlo en breve.",
     "mobileOptional": "Opcional. Puedes continuar sin un número. Si lo introduces, se guardará al continuar.",
     "passwordSaved": "Tu contraseña se ha guardado.",
-    "optionalField": "{{label}} (opcional)"
+    "optionalField": "{{label}} (opcional)",
+    "vehicleChoiceTitle": "¿Qué vehículo vas a conducir?",
+    "companyVehicle": "Vehículo de la empresa",
+    "ownVehicle": "Vehículo propio",
+    "servicesTitle": "Elige tus servicios",
+    "servicesDescription": "Elige uno o ambos servicios que te gustaría ofrecer.",
+    "workPreferenceTitle": "¿Cómo te gustaría trabajar?",
+    "workPreferenceDescription": "Elige tu forma de trabajo preferida.",
+    "preferenceNotice": "Estas son tus preferencias. La empresa toma la decisión final al aprobar tu solicitud.",
+    "preferencesRequired": "Elige tus servicios y cómo te gustaría trabajar.",
+    "services": {
+      "ride": "Reserva de viajes",
+      "chauffeur": "Servicio de chófer"
+    },
+    "driverTypes": {
+      "salary": "Personal",
+      "salary_commission": "Híbrido",
+      "freelance": "Autónomo"
+    },
+    "vehicleNumberError": "Introduce un número válido mayor o igual que cero.",
+    "vehicleImagesError": "Añade hasta 10 fotos JPEG, PNG o WebP.",
+    "vehicleUnsupportedField": "Este campo del vehículo no es compatible. Contacta con soporte.",
+    "vehicleDateError": "Introduce una fecha válida con formato YYYY-MM-DD.",
+    "vehicleAmenities": "Comodidades del vehículo",
+    "vehicleImageLabel": "Foto del vehículo {{index}}",
+    "vehicleImagesHint": "Sube hasta 10 fotos (JPEG, PNG o WebP).",
+    "vehicleParts": {
+      "number": "Número",
+      "issue_date": "Fecha de expedición",
+      "valid_until": "Fecha de caducidad",
+      "file": "Documento",
+      "authority": "Autoridad emisora",
+      "provider": "Proveedor del seguro",
+      "policy_type": "Tipo de póliza",
+      "coverage_amount": "Importe de cobertura"
+    },
+    "vehiclePolicies": {
+      "comprehensive": "Todo riesgo",
+      "third_party": "A terceros",
+      "own_damage": "Daños propios",
+      "other": "Otro"
+    },
+    "clearDocument": "Borrar documento"
   },
   "trips": {
     "completed": "Completados",

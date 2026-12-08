@@ -1,5 +1,9 @@
-import React, { useState } from 'react';
+import FloatingDropdownMenu, { type DropdownAnchor } from './FloatingDropdownMenu';
+import { Ionicons } from '@/utils/fontIcon.utils';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
+  useWindowDimensions,
   StyleProp,
   StyleSheet,
   TextStyle,
@@ -17,6 +21,7 @@ import { SearchInput } from './TextInput';
 
 export type DropdownOption = { label: string; value: string };
 export type DropdownProps = {
+  presentation?: "sheet" | "inline" | "floating";
   label?: string;
   value?: string;
   options: readonly DropdownOption[];
@@ -33,6 +38,7 @@ export type DropdownProps = {
 };
 
 export function Dropdown({
+  presentation = "sheet",
   label,
   value,
   options,
@@ -47,6 +53,10 @@ export function Dropdown({
   buttonTextStyle,
   trailingIcon,
 }: DropdownProps) {
+  const anchorRef = useRef<View>(null);
+  const [anchor, setAnchor] = useState<DropdownAnchor>();
+  const dimensions = useWindowDimensions();
+  const floating = presentation !== 'sheet';
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const { t } = useTranslation();
@@ -56,35 +66,20 @@ export function Dropdown({
     setOpen(false);
     setQuery('');
   };
-  return (
-    <View style={[styles.wrapper, style]}>
-      {label ? <Text style={labelStyle}>{label}</Text> : null}
-      <Button
-        title={selected?.label ?? placeholder ?? t('ui.selectOption')}
-        accessibilityLabel={label}
-        accessibilityValue={{
-          text: selected?.label ?? placeholder ?? t('ui.selectOption'),
-        }}
-        accessibilityState={{ expanded: open, disabled }}
-        variant="outline"
-        disabled={disabled}
-        onPress={() => setOpen(true)}
-        style={[
-          trailingIcon ? styles.withTrailingIcon : undefined,
-          buttonStyle,
-        ]}
-        textStyle={[
-          buttonTextStyle,
-          !selected && { color: colors.placeHolderColor },
-        ]}
-        icon={trailingIcon}
-      />
-      {error ? (
-        <Text tone="error" variant="caption">
-          {error}
-        </Text>
-      ) : null}
-      <BottomSheet visible={open} onClose={close} title={label}>
+  useEffect(() => { setOpen(false); setAnchor(undefined); }, [disabled, dimensions.width]);
+  const measureAnchor = (onMeasured: (next: DropdownAnchor) => void) => {
+    anchorRef.current?.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) onMeasured({ x, y, width, height });
+    });
+  };
+  const show = () => {
+    if (disabled) return;
+    if (open) { close(); return; }
+    if (!floating) { setOpen(true); return; }
+    Keyboard.dismiss();
+    measureAnchor(next => { setAnchor(next); setOpen(true); });
+  };
+  const choices = <>
         {searchable ? (
           <SearchInput value={query} onChangeText={setQuery} />
         ) : null}
@@ -102,17 +97,56 @@ export function Dropdown({
               label={option.label}
               value={option.value === value}
               onValueChange={() => {
+                if (disabled) return;
                 onValueChange(option.value);
                 close();
               }}
             />
           ))}
-      </BottomSheet>
+  </>;
+  return (
+    <View style={[styles.wrapper, style]}>
+      {label ? <Text style={labelStyle}>{label}</Text> : null}
+      <View ref={anchorRef} collapsable={false} testID="dropdown-anchor">
+      <Button
+        title={selected?.label ?? placeholder ?? t('ui.selectOption')}
+        accessibilityLabel={label}
+        accessibilityValue={{
+          text: selected?.label ?? placeholder ?? t('ui.selectOption'),
+        }}
+        accessibilityState={{ expanded: open, disabled }}
+        variant="outline"
+        disabled={disabled}
+        onPress={show}
+        style={[
+          (trailingIcon || floating) ? styles.withTrailingIcon : undefined,
+          buttonStyle,
+        ]}
+        textStyle={[
+          floating && styles.triggerLabel,
+          buttonTextStyle,
+          !selected && { color: colors.placeHolderColor },
+        ]}
+        icon={trailingIcon ?? (floating ? <Ionicons
+          name={open ? 'chevron-up' : 'chevron-down'} size={wp('4%')} color={colors.textSecondary} /> : undefined)}
+      />
+      </View>
+      {error ? (
+        <Text tone="error" variant="caption">
+          {error}
+        </Text>
+      ) : null}
+      {floating ? open && anchor && !disabled && (
+        <FloatingDropdownMenu anchor={anchor} measureAnchor={measureAnchor} label={label} value={value} options={options}
+          searchable={searchable} disabled={disabled} onClose={close}
+          onSelect={next => { onValueChange(next); close(); }} />
+      ) : <BottomSheet visible={open} onClose={close} title={label}>{choices}</BottomSheet>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: { gap: wp('1%') },
-  withTrailingIcon: { flexDirection: 'row-reverse' },
+  withTrailingIcon: { flexDirection: 'row-reverse', justifyContent: 'space-between' },
+  triggerLabel: { flex: 1, textAlign: 'left', fontWeight: '400' },
 });

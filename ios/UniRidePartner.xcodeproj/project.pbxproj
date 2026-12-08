@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F5CC8BEC9F7C417A95499012 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 966B8C9C151E44BFB6A92964 /* InfoPlist.strings */; };
 		0C80B921A6F3F58F76C31292 /* libPods-UniRidePartner.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-UniRidePartner.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
@@ -15,6 +16,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		02E19A3889B74EAD9B1E8932 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = UniRidePartner/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		DB9125CDDDF84621A9A8ED32 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = UniRidePartner/hi.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		6B607E8CD20A415F97D0AE88 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = UniRidePartner/es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* UniRidePartner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "UniRidePartner.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = "UniRidePartner/Images.xcassets"; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = "UniRidePartner/Info.plist"; sourceTree = "<group>"; };
@@ -45,6 +49,7 @@
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
+				966B8C9C151E44BFB6A92964 /* InfoPlist.strings */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 			);
@@ -100,6 +105,19 @@
 		};
 /* End PBXGroup section */
 
+/* Begin PBXVariantGroup section */
+		966B8C9C151E44BFB6A92964 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				02E19A3889B74EAD9B1E8932 /* en */,
+				DB9125CDDDF84621A9A8ED32 /* hi */,
+				6B607E8CD20A415F97D0AE88 /* es */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
 /* Begin PBXNativeTarget section */
 		13B07F861A680F5B00A75B9A /* UniRidePartner */ = {
 			isa = PBXNativeTarget;
@@ -142,6 +160,8 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				hi,
+				es,
 				Base,
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
@@ -159,6 +179,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F5CC8BEC9F7C417A95499012 /* InfoPlist.strings in Resources */,
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				9B39EC14814061F76BC71A1B /* PrivacyInfo.xcprivacy in Resources */,

@@ -1,3 +1,5 @@
+import { canDriverGoOnline } from '@/utils/driverAccess';
+import { useRegistrationStore } from '@/store/registrationStore';
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { Card, Text } from "@/components/ui";
@@ -12,9 +14,11 @@ export default function MenuProfileCard() {
   const colors = useThemeColor();
   const driverProfile = useAuthStore((state) => state.driverProfile);
   const driverUser = useAuthStore((state) => state.driverUser);
+  const draft = useRegistrationStore(state => state.draft);
+  const verified = canDriverGoOnline();
   const displayName =
-    driverProfile?.name?.trim() || driverUser?.name?.trim() || t("menu.demoName");
-  const displayEmail = driverProfile?.email || driverUser?.email;
+    driverProfile?.name?.trim() || driverUser?.name?.trim() || draft?.summary?.name || t("menu.demoName");
+  const displayEmail = driverProfile?.email || driverUser?.email || draft?.email;
   return (
     <Card style={[styles.card, { shadowColor: colors.shadow }]}>
       <View
@@ -25,12 +29,12 @@ export default function MenuProfileCard() {
       <View style={styles.details}>
         <View style={styles.nameRow}>
           <Text style={styles.name}>{displayName}</Text>
-          <Ionicons
+          {verified ? <Ionicons
             name="checkmark-circle"
             size={wp("4%")}
             color={colors.primary}
             accessibilityLabel={t("profile.verified")}
-          />
+          /> : <Text style={{ color: colors.warning }}>{t("menuDocuments.pending")}</Text>}
         </View>
         {displayEmail ? (
           <Text tone="secondary" style={styles.ratingText}>

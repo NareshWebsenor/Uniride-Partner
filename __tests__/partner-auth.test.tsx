@@ -7,11 +7,12 @@ import i18n from '@/localizations';
 import LoginScreen from '@/screens/auth/LoginScreen';
 import { Button, TextInput } from '@/components/ui';
 import type { TRootStack } from '@/interface/navigation.type';
-import type { DriverLoginResponse } from '@/interface/driverRegistration.type';
+import type { DriverLoginResponse, RegistrationForm } from '@/interface/driverRegistration.type';
 import { isValidEmail, maskEmail, passwordRules } from '@/utils/authPreview';
 import { useThemeStore } from '@/store/themeStore';
 import {
   loginDriver,
+  loadRegistrationForm,
   sendEmailCode,
   setRegistrationPassword,
   setRegistrationPhone,
@@ -40,6 +41,7 @@ jest.mock('@/service/rest/auth', () => ({
   sendEmailCode: jest.fn(),
   verifyEmailCode: jest.fn(),
   loginDriver: jest.fn(),
+  loadRegistrationForm: jest.fn(),
 }));
 jest.mock('@/service/driverSession', () => ({
   clearRegistrationCredential: jest.fn(),
@@ -62,6 +64,12 @@ const loginResponse: DriverLoginResponse = {
     permissions: [],
     mfa_required: false,
   },
+};
+
+const registrationForm: RegistrationForm = {
+  application_id: 'app', state: 'invited', source: 'self', email: 'test@gmail.com',
+  driver_type: null, drive_mode: null, vehicle: null, form_version: 1,
+  expires_at: '2099-01-01T00:00:00Z', reason: null, fields: [], answers: {}, password_set: false,
 };
 
 let tree: Renderer.ReactTestRenderer;
@@ -118,6 +126,7 @@ beforeEach(async () => {
     reason: null,
   });
   jest.mocked(loginDriver).mockResolvedValue(loginResponse);
+  jest.mocked(loadRegistrationForm).mockResolvedValue(registrationForm);
   jest.mocked(setRegistrationPassword).mockResolvedValue({ password_set: true });
   jest.mocked(setRegistrationPhone).mockResolvedValue({ phone: '+919876543210' });
   jest.mocked(verifyRegistrationPhone).mockResolvedValue({
@@ -440,6 +449,9 @@ test.each([
     phoneVerified: state.phoneVerified,
     passwordSet: state.passwordSet,
   });
+  jest.mocked(loadRegistrationForm).mockResolvedValueOnce({
+    ...registrationForm, password_set: state.passwordSet, phone_required: state.phoneRequired, phone_verified: state.phoneVerified,
+  });
   await mount();
   if (state.expected === 'DriverRegistrationScreen') {
     expect(mockNavigation.replace).toHaveBeenCalledWith(
@@ -467,8 +479,7 @@ test.each(['pending_review', 'activation_pending'] as const)(
       index: 0,
       routes: [
         {
-          name: 'RegistrationStatusScreen',
-          params: { state, email: 'test@gmail.com' },
+          name: 'MainStack',
         },
       ],
     });
@@ -593,4 +604,105 @@ test('visible auth copy responds to Hindi and dark mode', async () => {
     await i18n.changeLanguage('en');
     await useThemeStore.getState().setPreference('light');
   });
+});
+
+
+test.each(['invited', 'changes_requested'] as const)('existing %s application skips password after email verification when server password_set is true', async state => {
+  jest.mocked(verifyEmailCode).mockResolvedValueOnce({
+    state, application_id: 'app', token: 'registration-token', phone_required: false, phone_verified: false, reason: 'Fix licence',
+  });
+  jest.mocked(loadRegistrationForm).mockResolvedValueOnce({ ...registrationForm, state, reason: 'Fix licence', password_set: true });
+  await enterCode();
+  await press('step-continue');
+  expect(loadRegistrationForm).toHaveBeenCalledWith('registration-token');
+  expect(input('create-password')).toBeUndefined();
+  expect(saveRegistrationCredential).toHaveBeenLastCalledWith(expect.objectContaining({ passwordSet: true }));
+  expect(mockNavigation.replace).toHaveBeenCalledWith('DriverRegistrationScreen');
+  expect(setRegistrationPassword).not.toHaveBeenCalled();
+});
+
+test('existing password never bypasses required phone verification', async () => {
+  jest.mocked(loadRegistrationForm)
+    .mockResolvedValueOnce({ ...registrationForm, password_set: true, phone_required: true, phone_verified: false })
+    .mockResolvedValueOnce({ ...registrationForm, password_set: true, phone_required: true, phone_verified: true });
+  await enterCode();
+  await press('step-continue');
+  expect(input('mobile-number')).toBeDefined();
+  expect(mockNavigation.replace).not.toHaveBeenCalled();
+  jest.mocked(getRegistrationCredential).mockResolvedValue({
+    token: 'registration-token', applicationId: 'app', email: 'test@gmail.com', phoneRequired: true, phoneVerified: false, passwordSet: true,
+  });
+  await change('mobile-number', '9876543210');
+  await press('step-continue');
+  await change('phone-otp', '4321');
+  await press('step-continue');
+  expect(verifyRegistrationPhone).toHaveBeenCalledWith('registration-token', '4321');
+  expect(loadRegistrationForm).toHaveBeenCalledTimes(2);
+  expect(mockNavigation.replace).toHaveBeenCalledWith('DriverRegistrationScreen');
+  expect(setRegistrationPassword).not.toHaveBeenCalled();
+});
+
+test('server password_set false overrides a stale local completed password on restart', async () => {
+  await act(async () => tree.unmount());
+  jest.mocked(getRegistrationCredential).mockResolvedValue({
+    token: 'registration-token', applicationId: 'app', email: 'test@gmail.com', phoneRequired: false, passwordSet: true,
+  });
+  jest.mocked(loadRegistrationForm).mockResolvedValueOnce({ ...registrationForm, password_set: false });
+  await mount();
+  expect(input('create-password')).toBeDefined();
+  expect(mockNavigation.replace).not.toHaveBeenCalled();
+  expect(saveRegistrationCredential).toHaveBeenLastCalledWith(expect.objectContaining({ passwordSet: false }));
+});
+
+test('failed resume form request retries using the verified token without verifying the email OTP again', async () => {
+  jest.mocked(verifyEmailCode).mockResolvedValueOnce({
+    state: 'invited', application_id: 'app', token: 'registration-token', phone_required: false, phone_verified: false, reason: null,
+  });
+  jest.mocked(loadRegistrationForm)
+    .mockRejectedValueOnce(new DriverApiError(503, 'unavailable', 'Try again shortly'))
+    .mockResolvedValueOnce({ ...registrationForm, password_set: true });
+  await enterCode();
+  await press('step-continue');
+  expect(JSON.stringify(tree.toJSON())).toContain('Try again shortly');
+  expect(mockNavigation.replace).not.toHaveBeenCalled();
+  await press('step-continue');
+  expect(verifyEmailCode).toHaveBeenCalledTimes(1);
+  expect(loadRegistrationForm).toHaveBeenCalledTimes(2);
+  expect(mockNavigation.replace).toHaveBeenCalledWith('DriverRegistrationScreen');
+});
+
+
+test('phone verification stays completed when a later form fetch fails and retries', async () => {
+  jest.mocked(loadRegistrationForm)
+    .mockResolvedValueOnce({ ...registrationForm, password_set: true })
+    .mockRejectedValueOnce(new DriverApiError(503, 'unavailable', 'Try again shortly'))
+    .mockResolvedValueOnce({ ...registrationForm, password_set: true, phone_verified: true });
+  await enterCode();
+  await press('step-continue');
+  jest.mocked(getRegistrationCredential).mockResolvedValue({
+    token: 'registration-token', applicationId: 'app', email: 'test@gmail.com', phoneRequired: true, phoneVerified: false, passwordSet: true,
+  });
+  await change('mobile-number', '9876543210');
+  await press('step-continue');
+  await change('phone-otp', '4321');
+  await press('step-continue');
+  expect(JSON.stringify(tree.toJSON())).toContain('Try again shortly');
+  expect(mockNavigation.replace).not.toHaveBeenCalled();
+  await press('step-continue');
+  expect(verifyRegistrationPhone).toHaveBeenCalledTimes(1);
+  expect(mockNavigation.replace).toHaveBeenCalledWith('DriverRegistrationScreen');
+});
+
+test('expired saved registration token is cleared when server resume rejects it', async () => {
+  await act(async () => tree.unmount());
+  jest.mocked(getRegistrationCredential).mockResolvedValue({
+    token: 'expired-token', applicationId: 'app', email: 'test@gmail.com', passwordSet: true,
+  });
+  jest.mocked(loadRegistrationForm).mockRejectedValueOnce(new DriverApiError(401, 'expired', 'Verify your email again.'));
+  await mount();
+  expect(clearRegistrationCredential).toHaveBeenCalledTimes(1);
+  expect(input('email').props.value).toBe('test@gmail.com');
+  expect(input('login-password')).toBeUndefined();
+  expect(JSON.stringify(tree.toJSON())).toContain('Verify your email again.');
+  expect(mockNavigation.replace).not.toHaveBeenCalled();
 });

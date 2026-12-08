@@ -5,7 +5,9 @@ import type {
   DriverProfile,
   EmailCodePayload,
   EmailCodeResponse,
-  InvitationCodeResponse,
+  PreferredService,
+  PreferredDriverType,
+  PreferencesResponse,
   PhoneCodeResponse,
   PhoneVerifyResponse,
   RegistrationForm,
@@ -33,6 +35,8 @@ import {
   normalizeVehicle,
   normalizeVehicleOptions,
   invalid,
+  preferredService,
+  preferredDriverType,
 } from "./registrationResponse";
 import { isRegistrationPhoneKey } from "@/utils/registrationContact";
 
@@ -172,47 +176,57 @@ export async function setRegistrationDriveMode(
     { token, drive_mode },
     AUTH_REQUEST,
   );
-  console.log("drive mode response:", result);
 
   if (
     !record(result) ||
-    typeof result.invitation_code_required !== "boolean" ||
-    (result.drive_mode !== undefined &&
-      result.drive_mode !== "fleet_partner" &&
+    (result.drive_mode !== "fleet_partner" &&
       result.drive_mode !== "own_vehicle")
-  )
+  ) {
     return invalid();
-  return {
-    invitation_code_required: result.invitation_code_required,
-    ...(result.drive_mode ? { drive_mode: result.drive_mode } : {}),
-  };
+  }
+  return { drive_mode: result.drive_mode };
 }
 
-export async function verifyInvitationCode(
+export async function saveRegistrationPreferences(
   token: string,
-  code: string,
-): Promise<InvitationCodeResponse> {
+  services: PreferredService[],
+  driver_type: PreferredDriverType,
+): Promise<PreferencesResponse> {
   const result = await _makeAxiosPostRequest(
-    ENDPOINTS.DRIVER_REGISTRATION.INVITATION_CODE,
-    { token, code },
+    ENDPOINTS.DRIVER_REGISTRATION.PREFERENCES,
+    { token, services, driver_type },
     AUTH_REQUEST,
   );
-  if (!record(result) || result.invitation_code_accepted !== true)
+  if (
+    !record(result) ||
+    !Array.isArray(result.preferred_services) ||
+    !result.preferred_services.length ||
+    !result.preferred_services.every(preferredService) ||
+    new Set(result.preferred_services).size !==
+      result.preferred_services.length ||
+    !preferredDriverType(result.preferred_driver_type)
+  )
     return invalid();
-  return { invitation_code_accepted: true };
+  logger.info("registration.preferences_saved", { scope: "registration" });
+  return {
+    preferred_services: result.preferred_services,
+    preferred_driver_type: result.preferred_driver_type,
+  };
 }
 
 export async function loadRegistrationForm(
   token: string,
 ): Promise<RegistrationForm> {
-  const received = await _makeAxiosPostRequest(
-    ENDPOINTS.DRIVER_REGISTRATION.FORM,
-    { token },
-    AUTH_REQUEST,
+  const received = await _makeAxiosGetRequest(
+    ENDPOINTS.DRIVER_REGISTRATION.DRIVER_FIELDS,
+    {},
+    { ...AUTH_REQUEST, headers: { "X-Driver-Invitation": token } },
   );
 
   if (
     !record(received) ||
+    typeof received.fleet_required !== "boolean" ||
+    typeof received.driver_fields_submitted !== "boolean" ||
     !Array.isArray(received.fields) ||
     !record(received.answers)
   )
@@ -242,6 +256,8 @@ export async function loadRegistrationForm(
     application_id: str(received.application_id) ? received.application_id : "",
     source: str(received.source) ? received.source : "",
     drive_mode: received.drive_mode === undefined ? null : received.drive_mode,
+    preferred_services:
+      received.preferred_services === null ? [] : received.preferred_services,
     vehicle:
       received.vehicle === undefined || received.vehicle === null
         ? null
@@ -250,9 +266,7 @@ export async function loadRegistrationForm(
     expires_at: str(received.expires_at) ? received.expires_at : "",
     reason: received.reason === undefined ? null : received.reason,
     fields: normalizeFieldList(received.fields),
-    ...(Array.isArray(received.vehicle_fields)
-      ? { vehicle_fields: normalizeFieldList(received.vehicle_fields) }
-      : {}),
+
     answers: Object.fromEntries(
       Object.entries(received.answers).filter(
         ([key, val]) =>
@@ -260,7 +274,8 @@ export async function loadRegistrationForm(
       ),
     ),
   };
-  if (!form(result)) return invalid();
+  if ((received.vehicle != null && result.vehicle === null) || !form(result))
+    return invalid();
   // The admin-only assignment is deliberately excluded from client data.
   return { ...result, driver_type: null };
 }
@@ -268,12 +283,11 @@ export async function loadRegistrationForm(
 export async function loadVehicleOptions(
   token: string,
 ): Promise<VehicleOptions> {
-  const result = await _makeAxiosPostRequest(
-    ENDPOINTS.DRIVER_REGISTRATION.VEHICLE_OPTIONS,
-    { token },
-    AUTH_REQUEST,
+  const result = await _makeAxiosGetRequest(
+    ENDPOINTS.DRIVER_REGISTRATION.VEHICLE_FIELDS,
+    {},
+    { ...AUTH_REQUEST, headers: { "X-Driver-Invitation": token } },
   );
-  console.log("vehicle options response:", result);
 
   const normalized = normalizeVehicleOptions(result);
   return normalized ?? invalid();
@@ -284,23 +298,13 @@ export async function saveRegistrationVehicle(
   vehicle: Vehicle,
 ): Promise<SaveVehicleResponse> {
   const result = await _makeAxiosPostRequest(
-    ENDPOINTS.DRIVER_REGISTRATION.VEHICLE,
+    ENDPOINTS.DRIVER_REGISTRATION.VEHICLE_FIELDS_SUBMIT,
     { token, vehicle },
     AUTH_REQUEST,
   );
-  if (
-    !record(result) ||
-    (result.drive_mode !== undefined &&
-      result.drive_mode !== "fleet_partner" &&
-      result.drive_mode !== "own_vehicle") ||
-    (result.vehicle !== undefined && !record(result.vehicle))
-  ) {
-    return invalid();
-  }
-  return {
-    ...(result.drive_mode ? { drive_mode: result.drive_mode } : {}),
-    ...(record(result.vehicle) ? { vehicle: result.vehicle } : {}),
-  };
+  if (!record(result) || result.state !== "pending_review" || !text(result.id)) return invalid();
+  logger.info("registration.vehicle_submitted", { scope: "registration" });
+  return { id: result.id, state: result.state };
 }
 
 export async function submitRegistration(
@@ -317,27 +321,23 @@ export async function submitRegistration(
   );
 
   const result = await _makeAxiosPostRequest(
-    ENDPOINTS.DRIVER_REGISTRATION.SUBMIT,
+    ENDPOINTS.DRIVER_REGISTRATION.DRIVER_FIELDS_SUBMIT,
     {
       token: payload.token,
       answers,
-      ...(payload.vehicle ? { vehicle: payload.vehicle } : {}),
       accept_terms: payload.accept_terms,
     },
     AUTH_REQUEST,
   );
-  console.log("submit registration response:", result);
 
-  if (
-    !record(result) ||
-    result.state !== "pending_review" ||
-    (result.id !== undefined && !text(result.id))
-  )
-    return invalid();
-  return {
-    state: result.state,
-    ...(text(result.id) ? { id: result.id } : {}),
-  };
+  if (!record(result) || !text(result.id)) return invalid();
+  if (result.fleet_required === false && result.state === "pending_review") {
+    return { id: result.id, state: result.state, fleet_required: false };
+  }
+  if (result.fleet_required === true && (result.state === "invited" || result.state === "changes_requested")) {
+    return { id: result.id, state: result.state, fleet_required: true };
+  }
+  return invalid();
 }
 
 export async function getDriverProfile(): Promise<DriverProfile> {
@@ -366,14 +366,12 @@ export async function loginDriver(
   email: string,
   password: string,
 ): Promise<DriverLoginResponse> {
-  console.log("login driver request:", email, password);
-
   const result = await _makeAxiosPostRequest(
     ENDPOINTS.DRIVER_AUTH.LOGIN,
     { email, password },
     AUTH_REQUEST,
   );
-  console.log("login driver response:", result);
+  console.log("login-->", result);
 
   if (
     !record(result) ||

@@ -83,8 +83,6 @@ export function getRegistrationCredential(): Promise<RegistrationCredential | nu
       ...(value.passwordSet === true ? { passwordSet: true } : {}),
       ...(driveMode ? { driveMode } : {}),
       ...(value.driveModeSet === true ? { driveModeSet: true } : {}),
-      ...(typeof value.invitationCodeRequired === 'boolean' ? { invitationCodeRequired: value.invitationCodeRequired } : {}),
-      ...(typeof value.invitationCodeAccepted === 'boolean' ? { invitationCodeAccepted: value.invitationCodeAccepted } : {}),
       ...(typeof value.expiresAt === 'string' ? { expiresAt: value.expiresAt } : {}),
     };
   });
@@ -102,7 +100,7 @@ export function saveDriverSession(response: DriverLoginResponse): Promise<void> 
     await AsyncStorage.removeItem(LOGOUT_MARKER);
     if (generation !== sessionGeneration) return;
     useAuthStore.setState({ token: response.session, sessionExpiresAt: expiresAt,
-      driverUser: response.user, refreshToken: null,
+      driverUser: response.user, driverProfile: null, refreshToken: null,
       user: { id: response.user.id, email: response.user.email, displayName: response.user.name } });
   });
 }
@@ -142,7 +140,7 @@ export function restoreDriverSession(): Promise<boolean> {
       return false;
     }
     useAuthStore.setState({ token: value.session, sessionExpiresAt: value.expiresAt,
-      driverUser: value.user, refreshToken: null,
+      driverUser: value.user, driverProfile: null, refreshToken: null,
       user: { id: value.user.id, email: value.user.email, displayName: value.user.name } });
     return true;
   });

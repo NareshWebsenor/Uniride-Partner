@@ -32,7 +32,7 @@ function validateField(field: RegistrationField, value: unknown): string | undef
   if (field.type === 'file') {
     if (!isFileAnswer(value)) return message('uploadRequired');
     if (field.expiry && !value.expires_on) return message('expiryRequired');
-    if (value.expires_on && !isCurrentDate(value.expires_on)) return message('expired');
+    if (field.expiry && value.expires_on && !isCurrentDate(value.expires_on)) return message('expired');
     return;
   }
   if (field.type === 'address') {
@@ -51,7 +51,7 @@ function validateField(field: RegistrationField, value: unknown): string | undef
   if (field.type === 'number' && (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value.trim()) || !Number.isFinite(Number(value)))) return message('number');
   if (field.type === 'date') {
     if (!parseLocalDate(value)) return message('date');
-    if (/expiry|expires_on/i.test(field.key) && !isCurrentDate(value)) return message('expired');
+    if (/expiry|expires_on|valid_until/i.test(field.key) && !isCurrentDate(value)) return message('expired');
   }
   const rules = field.validation;
   if (!rules) return;
@@ -96,7 +96,7 @@ export function cleanAnswers(fields: RegistrationField[], answers: Answers, _ema
         ...(value.postcode ? { postcode: value.postcode } : {}),
       };
     } else if (field.type === 'file' && isFileAnswer(value)) {
-      clean[field.key] = { name: value.name, ...(value.expires_on ? { expires_on: value.expires_on } : {}) };
+      clean[field.key] = { name: value.name, ...(field.expiry && value.expires_on ? { expires_on: value.expires_on } : {}) };
     } else if (typeof value === 'string' || typeof value === 'boolean') clean[field.key] = value;
   }
   return clean;

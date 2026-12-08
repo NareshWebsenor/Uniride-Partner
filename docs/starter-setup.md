@@ -14,10 +14,10 @@ Feature documentation hamesha is stable numbering ko follow kare:
    (`GET /v1/driver/me`), email sign-up, 4-digit email OTP, conditional mobile +
    4-digit phone OTP, password setup, and secure session lifecycle.
    [Auth flow aur verification](auth-flow.md).
-3. **Module 3 — Driver Onboarding**: `drive-mode` selection → conditional 6-digit
-   fleet invitation code or `vehicle-options` + papers → API-defined personal/document
-   form (`first_name`/`last_name` included; `email`/`phone` excluded from `answers`)
-   → Terms (`accept_terms: true`) + submit → Under review. Old city/bank/checklist
+3. **Module 3 — Driver Onboarding**: Company/Own Vehicle → Services → Work Preference
+   → driver category checklist/details → Terms + driver submit → vehicle checklist/details + vehicle submit
+   only when `fleet_required: true` → Under review. New backend migration/deploy
+   is pending; live completion remains unverified. Old city/bank/checklist
    previews are retained as inactive legacy screens.
    [Driver onboarding flow aur validation](driver-onboarding.md).
 4. **Module 4 — Home aur Bottom Tabs**: Home, Trips, Earnings, Inbox, Menu navigation

@@ -1,6 +1,7 @@
+import { canDriverGoOnline } from '@/utils/driverAccess';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Text } from '@/components/ui';
+import { Button, Text, useToast } from '@/components/ui';
 import { useThemeColor } from '@/hooks/useThemeColor';
 import { useAppTranslation } from '@/hooks/useAppTranslation';
 import { useHomeRideStore } from '@/store/homeRideStore';
@@ -9,6 +10,7 @@ import { fSize, hp, wp } from '@/utils/responsive.utils';
 
 export default function IdleRidePanel({ online }: { online: boolean }) {
   const colors = useThemeColor();
+  const toast = useToast();
   const { t } = useAppTranslation();
   const goOnline = useHomeRideStore(s => s.goOnline);
   const goOffline = useHomeRideStore(s => s.goOffline);
@@ -38,7 +40,11 @@ export default function IdleRidePanel({ online }: { online: boolean }) {
       </View>
       <Button
         title={t(online ? 'homeRide.goOffline' : 'homeRide.goOnline')}
-        onPress={online ? goOffline : goOnline}
+        onPress={() => {
+          if (online) { goOffline(); return; }
+          if (!canDriverGoOnline()) { toast.show({ key: 'homeRide.accountNotVerified' }, 'warning'); return; }
+          goOnline();
+        }}
         style={{ backgroundColor: online ? colors.textSecondary : colors.driverAvailable }}
         textStyle={{ color: colors.onDriverAvailable }}
         icon={<Ionicons name="car-sport-outline" size={wp('5%')} color={colors.onDriverAvailable} />}

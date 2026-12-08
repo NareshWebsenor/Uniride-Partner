@@ -1,4 +1,4 @@
-import type { Answer, Answers, ApplicationState, RegistrationField, RegistrationForm, Vehicle, VehicleOptions } from '@/interface/driverRegistration.type';
+import type { Answer, ApplicationState, RegistrationField, RegistrationForm, Vehicle, VehicleOptions, VehicleField, VehicleDocument, VehicleDocumentPart, PreferredService, PreferredDriverType } from '@/interface/driverRegistration.type';
 import { DriverApiError } from './driverClient';
 
 export const record = (v: unknown): v is Record<string, unknown> =>
@@ -71,65 +71,48 @@ function field(v: unknown): v is RegistrationField {
   }
   return true;
 }
-function vehicleAnswers(v: unknown): Answers | undefined {
-  if (!record(v)) return undefined;
-  const entries = Object.entries(v).filter(
-    ([, val]) => val !== null && val !== undefined,
-  );
-  if (!entries.every(([, val]) => answer(val))) return undefined;
-  return Object.fromEntries(entries) as Answers;
+export const preferredService = (v: unknown): v is PreferredService => v === 'ride' || v === 'chauffeur';
+export const preferredDriverType = (v: unknown): v is PreferredDriverType =>
+  v === 'salary' || v === 'salary_commission' || v === 'freelance';
+const documentParts: VehicleDocumentPart[] = [
+  'number', 'issue_date', 'valid_until', 'file', 'authority', 'provider', 'policy_type', 'coverage_amount',
+];
+function vehicleField(v: unknown): v is VehicleField {
+  return record(v) && text(v.key) && str(v.label) && typeof v.required === 'boolean' &&
+    (v.group === 'basic' || v.group === 'document' || v.group === 'detail') &&
+    Array.isArray(v.parts) && v.parts.every(part => documentParts.some(allowed => allowed === part)) &&
+    new Set(v.parts).size === v.parts.length;
+}
+function vehicleFieldList(v: unknown): v is VehicleField[] {
+  return Array.isArray(v) && v.every(vehicleField) && new Set(v.map(item => item.key)).size === v.length;
+}
+function document(v: unknown): v is VehicleDocument {
+  return record(v) && Object.entries(v).every(([key, value]) =>
+    documentParts.some(part => part === key) && (key === 'coverage_amount' ? number(value) : str(value)));
 }
 function vehicle(v: unknown): v is Vehicle {
-  if (
-    !record(v) ||
-    !text(v.model_id) ||
-    !(v.category_id === undefined || v.category_id === null || str(v.category_id)) ||
-    !(v.fuel_type_id === undefined || v.fuel_type_id === null || str(v.fuel_type_id)) ||
-    !number(v.year) ||
-    !str(v.registration_number) ||
-    !str(v.colour)
-  ) {
-    return false;
-  }
-  const hasAnswers = v.answers !== undefined && v.answers !== null;
-  if (hasAnswers && !vehicleAnswers(v.answers)) return false;
-  if (v.documents === undefined || v.documents === null) return hasAnswers;
-  if (!record(v.documents)) return false;
-  const rc = v.documents.registration_certificate;
-  const ins = v.documents.insurance;
-  const pol = v.documents.pollution_certificate;
-  return (
-    (rc === undefined || rc === null || file(rc)) &&
-    (ins === undefined || ins === null || file(ins)) &&
-    (pol === undefined || pol === null || file(pol)) &&
-    (hasAnswers || (file(rc) && file(ins)))
-  );
+  return record(v) && text(v.model_id) && text(v.category_id) && str(v.registration_number) &&
+    (v.fuel_type_id === undefined || str(v.fuel_type_id)) &&
+    (v.year === undefined || number(v.year)) &&
+    (v.colour === undefined || str(v.colour)) &&
+    (v.images === undefined || (Array.isArray(v.images) && v.images.every(text))) &&
+    (v.amenity_ids === undefined || (Array.isArray(v.amenity_ids) && v.amenity_ids.every(text))) &&
+    (v.documents === undefined || (record(v.documents) && Object.values(v.documents).every(document))) &&
+    (v.details === undefined || (record(v.details) && Object.values(v.details).every(value => str(value) || number(value))));
 }
 export function normalizeVehicle(v: unknown): Vehicle | null {
   if (!vehicle(v)) return null;
-  const answers = vehicleAnswers(v.answers);
-  const docs = record(v.documents)
-    ? {
-        ...(file(v.documents.registration_certificate)
-          ? { registration_certificate: v.documents.registration_certificate }
-          : {}),
-        ...(file(v.documents.insurance)
-          ? { insurance: v.documents.insurance }
-          : {}),
-        ...(file(v.documents.pollution_certificate)
-          ? { pollution_certificate: v.documents.pollution_certificate }
-          : {}),
-      }
-    : undefined;
   return {
     model_id: v.model_id,
-    ...(text(v.category_id) ? { category_id: v.category_id } : {}),
-    ...(text(v.fuel_type_id) ? { fuel_type_id: v.fuel_type_id } : {}),
-    year: v.year,
+    category_id: v.category_id,
     registration_number: v.registration_number,
-    colour: v.colour,
-    ...(answers ? { answers } : {}),
-    ...(docs && Object.keys(docs).length > 0 ? { documents: docs } : {}),
+    ...(v.fuel_type_id !== undefined ? { fuel_type_id: v.fuel_type_id } : {}),
+    ...(v.year !== undefined ? { year: v.year } : {}),
+    ...(v.colour !== undefined ? { colour: v.colour } : {}),
+    ...(v.images !== undefined ? { images: v.images } : {}),
+    ...(v.amenity_ids !== undefined ? { amenity_ids: v.amenity_ids } : {}),
+    ...(v.documents !== undefined ? { documents: v.documents } : {}),
+    ...(v.details !== undefined ? { details: v.details } : {}),
   };
 }
 export function form(v: unknown): v is RegistrationForm {
@@ -152,18 +135,21 @@ export function form(v: unknown): v is RegistrationForm {
     Array.isArray(v.fields) &&
     v.fields.every(field) &&
     new Set(v.fields.map((item) => item.key)).size === v.fields.length &&
-    (v.vehicle_fields === undefined ||
-      (Array.isArray(v.vehicle_fields) &&
-        v.vehicle_fields.every(field) &&
-        new Set(v.vehicle_fields.map((item) => item.key)).size ===
-          v.vehicle_fields.length))
+    (v.vehicle_form === undefined || vehicleFieldList(v.vehicle_form)) &&
+    (v.preferred_services === undefined ||
+      (Array.isArray(v.preferred_services) && v.preferred_services.every(preferredService) &&
+        new Set(v.preferred_services).size === v.preferred_services.length)) &&
+    (v.preferred_driver_type === undefined || v.preferred_driver_type === null || preferredDriverType(v.preferred_driver_type)) &&
+    ['password_set', 'terms_accepted', 'phone_required', 'phone_verified'].every(key =>
+      v[key] === undefined || typeof v[key] === 'boolean')
   );
 }
 const optionalCount = (v: unknown) =>
   v === undefined || v === null || number(v);
 
 export function normalizeVehicleOptions(v: unknown): VehicleOptions | null {
-  if (!record(v) || !Array.isArray(v.types) || !Array.isArray(v.brands) || !Array.isArray(v.models)) {
+  if (!record(v) || !Array.isArray(v.types) || !Array.isArray(v.brands) || !Array.isArray(v.models) ||
+    !vehicleFieldList(v.form) || !Array.isArray(v.amenities) || !Array.isArray(v.categories)) {
     return null;
   }
   const types: VehicleOptions["types"] = [];
@@ -230,67 +216,23 @@ export function normalizeVehicleOptions(v: unknown): VehicleOptions | null {
     });
   }
   const categories: VehicleOptions["categories"] = [];
-  if (Array.isArray(v.categories)) {
-    for (const item of v.categories) {
-      if (record(item) && text(item.category_id) && str(item.name)) {
-        categories.push({
-          category_id: item.category_id,
-          name: item.name,
-          ...(str(item.booking_tier) ? { booking_tier: item.booking_tier } : {}),
-          ...(item.image_url === null || str(item.image_url) ? { image_url: item.image_url } : {}),
-        });
-      }
-    }
+  for (const item of v.categories) {
+    if (!record(item) || !text(item.category_id) || !str(item.name)) return null;
+    categories.push({
+      category_id: item.category_id,
+      name: item.name,
+      ...(str(item.booking_tier) ? { booking_tier: item.booking_tier } : {}),
+      ...(item.image_url === null || str(item.image_url) ? { image_url: item.image_url } : {}),
+    });
   }
-  let fields: RegistrationField[] | undefined;
-  if (Array.isArray(v.fields)) {
-    const enabledFields = v.fields.filter(
-      (item) => !(record(item) && item.enabled === false),
-    );
-    if (!enabledFields.every(field)) return null;
-    fields = enabledFields;
+  const amenities: VehicleOptions["amenities"] = [];
+  for (const item of v.amenities) {
+    if (!record(item) || !text(item.amenity_id) || !str(item.name) || !nullableText(item.icon_url)) return null;
+    amenities.push({ amenity_id: item.amenity_id, name: item.name, icon_url: str(item.icon_url) ? item.icon_url : null });
   }
-  return {
-    types,
-    brands,
-    models,
-    ...(categories.length ? { categories } : {}),
-    ...(fields ? { fields } : {}),
-  };
+  return { types, brands, models, categories, amenities, form: v.form };
 }
 
-export function options(v: unknown): v is VehicleOptions {
-  return (
-    record(v) &&
-    Array.isArray(v.types) &&
-    v.types.every(
-      (item) => record(item) && text(item.type_id) && str(item.name),
-    ) &&
-    Array.isArray(v.brands) &&
-    v.brands.every(
-      (item) =>
-        record(item) &&
-        text(item.brand_id) &&
-        text(item.type_id) &&
-        str(item.name),
-    ) &&
-    Array.isArray(v.models) &&
-    v.models.every(
-      (item) =>
-        record(item) &&
-        text(item.model_id) &&
-        text(item.brand_id) &&
-        text(item.type_id) &&
-        str(item.name) &&
-        number(item.passenger_capacity) &&
-        number(item.luggage_capacity) &&
-        Array.isArray(item.fuel_types) &&
-        item.fuel_types.every(
-          (fuel) => record(fuel) && text(fuel.fuel_type_id) && str(fuel.name),
-        ),
-    )
-  );
-}
 export function invalid(): never {
   throw new DriverApiError(200, "invalid_response");
 }

@@ -9,6 +9,7 @@ jest.mock('react-native-keyboard-controller', () =>
 );
 jest.mock('@react-native-documents/picker', () => ({
   pick: jest.fn(),
+  keepLocalCopy: jest.fn(async ({ files }) => files.map(file => ({ status: 'success', sourceUri: file.uri, localUri: 'file:///cache/' + file.fileName }))),
   types: { images: 'image/*', pdf: 'application/pdf' },
   errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
   isErrorWithCode: error => typeof error?.code === 'string',
@@ -58,3 +59,8 @@ jest.mock('react-native-maps', () => {
   });
   return { __esModule: true, default: MapView, Marker: View, Polyline: View, PROVIDER_GOOGLE: 'google' };
 });
+
+jest.mock('react-native-image-crop-picker', () => ({
+  openCamera: jest.fn(),
+  openPicker: jest.fn(),
+}));

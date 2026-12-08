@@ -7,7 +7,7 @@ import type {
   VehicleModelDraft,
 } from "@/interface/driverOnboarding.type";
 
-export const MAX_ONBOARDING_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_ONBOARDING_FILE_BYTES = 5 * 1024 * 1024;
 
 export function localDateString(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(

@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/store/authStore';
+import { clearRegistrationDraft } from '@/store/registrationStore';
 import React, { useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
@@ -44,7 +46,8 @@ export default function LogoutSheet({
           leaving.current = true;
           setBusy(true); setError(false);
           try {
-            await logoutDriverSession();
+            if (useAuthStore.getState().token) await logoutDriverSession();
+            await clearRegistrationDraft();
             await clearDriverSession();
             useDriverOnboardingStore.getState().clear();
             logger.info('driver_session.logged_out', { scope: 'auth' });

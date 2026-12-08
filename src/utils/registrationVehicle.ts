@@ -1,195 +1,252 @@
-import i18n from '@/localizations';
+import i18n from "@/localizations";
 import type {
-  Answers,
-  FileAnswer,
-  RegistrationField,
   RegistrationForm,
   Vehicle,
+  VehicleDocument,
   VehicleDraft,
+  VehicleField,
   VehicleOptions,
-} from '@/interface/driverRegistration.type';
-import { isCurrentDate } from './driverOnboarding';
-import { cleanAnswers, isFileAnswer, validateAnswers } from './registrationValidation';
+} from "@/interface/driverRegistration.type";
+import { isCurrentDate, parseLocalDate } from "./driverOnboarding";
+
+export const VEHICLE_POLICY_TYPES = [
+  "comprehensive",
+  "third_party",
+  "own_damage",
+  "other",
+] as const;
+const present = (value: unknown) =>
+  value !== undefined && value !== null && String(value).trim() !== "";
 
 export function resolveVehicleFields(
   options?: VehicleOptions | null,
-  form?: RegistrationForm | null,
-): RegistrationField[] {
-  if (options?.fields?.length) return options.fields;
-  return form?.vehicle_fields ?? [];
+  form?: RegistrationForm | null
+): VehicleField[] {
+  return options?.form ?? form?.vehicle_form ?? [];
 }
 
 export function emptyVehicleDraft(): VehicleDraft {
   return {
-    type_id: '',
-    brand_id: '',
-    model_id: '',
-    fuel_type_id: '',
-    year: '',
-    registration_number: '',
-    colour: '',
+    type_id: "",
+    brand_id: "",
+    model_id: "",
+    category_id: "",
+    fuel_type_id: "",
+    year: "",
+    registration_number: "",
+    colour: "",
+    images: [],
+    amenity_ids: [],
     documents: {},
+    details: {},
   };
 }
 
 export function validateVehicle(
   value: VehicleDraft,
   options: VehicleOptions,
-  answers: Answers = {},
-  vehicleFields?: RegistrationField[],
+  vehicleFields: VehicleField[] = options.form
 ): Record<string, string> {
   const errors: Record<string, string> = {};
-  const required = i18n.t('driverRegistration.vehicleRequired');
-  const invalid = i18n.t('driverRegistration.vehicleInvalidChoice');
-  if (!options.types.some(type => type.type_id === value.type_id)) {
+  const required = i18n.t("driverRegistration.vehicleRequired");
+  const invalid = i18n.t("driverRegistration.vehicleInvalidChoice");
+  const invalidNumber = i18n.t("driverRegistration.vehicleNumberError");
+  if (!options.types.some((type) => type.type_id === value.type_id))
     errors.type_id = invalid;
-  }
   if (
     !options.brands.some(
-      brand => brand.brand_id === value.brand_id && brand.type_id === value.type_id,
+      (brand) =>
+        brand.brand_id === value.brand_id && brand.type_id === value.type_id
     )
   ) {
     errors.brand_id = invalid;
   }
   const model = options.models.find(
-    item =>
+    (item) =>
       item.model_id === value.model_id &&
       item.brand_id === value.brand_id &&
-      item.type_id === value.type_id,
+      item.type_id === value.type_id
   );
   if (!model) errors.model_id = invalid;
   if (
-    value.fuel_type_id &&
-    !model?.fuel_types.some(fuel => fuel.fuel_type_id === value.fuel_type_id)
-  ) {
+    (model?.fuel_types.length || value.fuel_type_id) &&
+    !model?.fuel_types.some((fuel) => fuel.fuel_type_id === value.fuel_type_id)
+  )
     errors.fuel_type_id = invalid;
-  }
   if (
-    options.categories?.length &&
-    !options.categories.some(cat => cat.category_id === value.category_id)
-  ) {
+    !options.categories.some(
+      (category) => category.category_id === value.category_id
+    )
+  )
     errors.category_id = invalid;
-  }
-  const year = Number(value.year);
-  if (
-    !/^\d{4}$/.test(value.year) ||
-    !Number.isInteger(year) ||
-    year < 1980 ||
-    year > new Date().getFullYear() + 1
-  ) {
-    errors.year = i18n.t('driverRegistration.vehicleYearError', {
-      year: new Date().getFullYear() + 1,
-    });
-  }
   const registration = value.registration_number.trim();
   if (registration.length < 2 || registration.length > 20) {
     errors.registration_number = i18n.t(
-      'driverRegistration.vehicleRegistrationError',
+      "driverRegistration.vehicleRegistrationError"
     );
   }
-  if (!value.colour.trim() || value.colour.trim().length > 40) {
-    errors.colour = i18n.t('driverRegistration.vehicleColourError');
+  if (
+    value.amenity_ids.length > 50 || value.amenity_ids.some(
+      (id) => !options.amenities.some((amenity) => amenity.amenity_id === id)
+    )
+  ) {
+    errors.amenity_ids = invalid;
   }
-  const dynamicFields = vehicleFields?.length ? vehicleFields : options.fields;
-  if (dynamicFields?.length) {
-    return { ...errors, ...validateAnswers(dynamicFields, answers, '') };
+  for (const field of vehicleFields) {
+    if (field.group === "basic") {
+      if (field.key === "color") {
+        if (field.required && !value.colour.trim()) errors.colour = required;
+        else if (value.colour.trim().length > 40) errors.colour = invalid;
+      } else if (field.key === "manufacturing_year") {
+        if (field.required && !value.year.trim()) errors.year = required;
+        else if (
+          value.year.trim() &&
+          (!/^\d{4}$/.test(value.year) ||
+            Number(value.year) < 1950 ||
+            Number(value.year) > new Date().getFullYear() + 1)
+        ) {
+          errors.year = i18n.t("driverRegistration.vehicleYearError", {
+            year: new Date().getFullYear() + 1,
+          });
+        }
+      } else if (field.key === "images") {
+        if (field.required && !value.images.length) errors.images = required;
+        else if (
+          value.images.length > 10 ||
+          value.images.some((name) => !/\.(jpe?g|png|webp)$/i.test(name))
+        ) {
+          errors.images = i18n.t("driverRegistration.vehicleImagesError");
+        }
+      } else {
+        errors[field.key] = i18n.t(
+          "driverRegistration.vehicleUnsupportedField"
+        );
+      }
+    } else if (field.group === "detail") {
+      const detail = value.details[field.key];
+      if (!present(detail)) {
+        if (field.required) errors[`details.${field.key}`] = required;
+      } else if (
+        field.key === "current_km" &&
+        (!/^\d+$/.test(String(detail)) || !Number.isSafeInteger(Number(detail)))
+      ) {
+        errors[`details.${field.key}`] = invalidNumber;
+      } else if (field.key === "vin" && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(String(detail).trim())) {
+        errors[`details.${field.key}`] = invalid;
+      } else if (["chassis_number", "engine_number"].includes(field.key) && String(detail).trim().length > 30) {
+        errors[`details.${field.key}`] = invalid;
+      }
+    } else {
+      const document = value.documents[field.key] ?? {};
+      const started = field.parts.some((part) => present(document[part]));
+      if (!field.required && !started) continue;
+      for (const part of field.parts) {
+        const key = `documents.${field.key}.${part}`;
+        const partValue = document[part];
+        if (!present(partValue)) {
+          if (field.required || !["issue_date", "authority"].includes(part))
+            errors[key] = required;
+          continue;
+        }
+        if (part === "valid_until" && !isCurrentDate(String(partValue))) {
+          errors[key] = i18n.t("driverRegistration.vehicleExpiryError");
+        } else if (
+          part === "issue_date" &&
+          !parseLocalDate(String(partValue))
+        ) {
+          errors[key] = i18n.t("driverRegistration.vehicleDateError");
+        } else if (
+          part === "coverage_amount" &&
+          (!Number.isFinite(Number(partValue)) || Number(partValue) < 0)
+        ) {
+          errors[key] = invalidNumber;
+        } else if (
+          part === "policy_type" &&
+          !VEHICLE_POLICY_TYPES.some((policy) => policy === partValue)
+        ) {
+          errors[key] = invalid;
+        }
+      }
+    }
   }
-  const validateDocument = (
-    key: keyof VehicleDraft['documents'],
-    compulsory: boolean,
-    expiry: boolean,
-  ) => {
-    const document = value.documents[key];
-    if (!document) {
-      if (compulsory) errors[key] = required;
-      return;
-    }
-    if (!document.name?.trim()) errors[key] = required;
-    else if (
-      (expiry || document.expires_on) &&
-      !isCurrentDate(document.expires_on ?? '')
-    ) {
-      errors[key] = i18n.t('driverRegistration.vehicleExpiryError');
-    }
-  };
-  validateDocument('registration_certificate', true, false);
-  validateDocument('insurance', true, true);
-  validateDocument('pollution_certificate', false, true);
   return errors;
 }
 
-function cleanFile(file: FileAnswer): FileAnswer {
-  return {
-    name: file.name,
-    ...(file.expires_on ? { expires_on: file.expires_on } : {}),
-  };
-}
-
-/** Invoke after validateVehicle; only backend-accepted keys cross this boundary. */
+/** Call after validation. Removed admin fields and stale draft keys never enter the payload. */
 export function buildVehicle(
   value: VehicleDraft,
-  options?: VehicleOptions | null,
-  answers: Answers = {},
-  vehicleFields?: RegistrationField[],
+  options: VehicleOptions,
+  vehicleFields: VehicleField[] = options.form
 ): Vehicle {
-  const dynamicFields = vehicleFields?.length ? vehicleFields : options?.fields;
-  if (dynamicFields?.length) {
-    return {
-      model_id: value.model_id,
-      ...(value.category_id ? { category_id: value.category_id } : {}),
-      ...(value.fuel_type_id ? { fuel_type_id: value.fuel_type_id } : {}),
-      year: Number(value.year),
-      registration_number: value.registration_number.trim().toUpperCase(),
-      colour: value.colour.trim(),
-      answers: cleanAnswers(dynamicFields, answers, ''),
-    };
-  }
-  const { registration_certificate, insurance, pollution_certificate } =
-    value.documents;
-  if (!registration_certificate || !insurance) {
-    throw new Error('vehicle_documents_missing');
-  }
-  return {
+  const vehicle: Vehicle = {
     model_id: value.model_id,
-    ...(value.category_id ? { category_id: value.category_id } : {}),
-    ...(value.fuel_type_id ? { fuel_type_id: value.fuel_type_id } : {}),
-    year: Number(value.year),
+    category_id: value.category_id ?? "",
     registration_number: value.registration_number.trim().toUpperCase(),
-    colour: value.colour.trim(),
-    documents: {
-      registration_certificate: cleanFile(registration_certificate),
-      insurance: cleanFile(insurance),
-      ...(pollution_certificate
-        ? { pollution_certificate: cleanFile(pollution_certificate) }
-        : {}),
-    },
+    ...(value.fuel_type_id ? { fuel_type_id: value.fuel_type_id } : {}),
+    ...(value.amenity_ids.length
+      ? { amenity_ids: [...new Set(value.amenity_ids)] }
+      : {}),
   };
+  for (const field of vehicleFields) {
+    if (field.group === "basic") {
+      if (field.key === "color" && value.colour.trim())
+        vehicle.colour = value.colour.trim();
+      if (field.key === "manufacturing_year" && value.year.trim())
+        vehicle.year = Number(value.year);
+      if (field.key === "images" && value.images.length)
+        vehicle.images = [...value.images];
+    } else if (field.group === "detail") {
+      const detail = value.details[field.key];
+      if (present(detail)) {
+        vehicle.details = {
+          ...vehicle.details,
+          [field.key]:
+            field.key === "current_km" ? Number(detail) : String(detail).trim(),
+        };
+      }
+    } else {
+      const draftDocument = value.documents[field.key] ?? {};
+      const document: VehicleDocument = {};
+      for (const part of field.parts) {
+        const partValue = draftDocument[part];
+        if (present(partValue))
+          document[part] =
+            part === "coverage_amount"
+              ? Number(partValue)
+              : String(partValue).trim();
+      }
+      if (Object.keys(document).length)
+        vehicle.documents = { ...vehicle.documents, [field.key]: document };
+    }
+  }
+  return vehicle;
 }
 
 export function vehicleToDraft(
   vehicle: Vehicle | null,
-  options: VehicleOptions,
+  options: VehicleOptions
 ): VehicleDraft {
   if (!vehicle) return emptyVehicleDraft();
-  const model = options.models.find(item => item.model_id === vehicle.model_id);
-  const docs = vehicle.documents;
+  const model = options.models.find(
+    (item) => item.model_id === vehicle.model_id
+  );
   return {
-    type_id: model?.type_id ?? '',
-    brand_id: model?.brand_id ?? '',
+    type_id: model?.type_id ?? "",
+    brand_id: model?.brand_id ?? "",
     model_id: vehicle.model_id,
-    ...(vehicle.category_id ? { category_id: vehicle.category_id } : {}),
-    fuel_type_id: vehicle.fuel_type_id ?? '',
-    year: String(vehicle.year),
+    category_id: vehicle.category_id,
+    fuel_type_id: vehicle.fuel_type_id ?? "",
+    year: vehicle.year === undefined ? "" : String(vehicle.year),
     registration_number: vehicle.registration_number,
-    colour: vehicle.colour,
-    documents: {
-      ...(docs?.registration_certificate
-        ? { registration_certificate: cleanFile(docs.registration_certificate) }
-        : {}),
-      ...(docs?.insurance ? { insurance: cleanFile(docs.insurance) } : {}),
-      ...(docs?.pollution_certificate
-        ? { pollution_certificate: cleanFile(docs.pollution_certificate) }
-        : {}),
-    },
+    colour: vehicle.colour ?? "",
+    images: [...(vehicle.images ?? [])],
+    amenity_ids: [...(vehicle.amenity_ids ?? [])],
+    documents: Object.fromEntries(
+      Object.entries(vehicle.documents ?? {}).map(([key, document]) => [
+        key,
+        { ...document },
+      ])
+    ),
+    details: { ...vehicle.details },
   };
 }

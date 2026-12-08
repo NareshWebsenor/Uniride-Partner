@@ -1,13 +1,17 @@
+import SelectDropdown from 'react-native-select-dropdown';
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import i18n from '@/localizations';
 import DriverRegistrationScreen from '@/screens/driverOnboarding/DriverRegistrationScreen';
 import OnboardingChoiceCard from '@/components/driverOnboarding/OnboardingChoiceCard';
-import { resolveCatalogImageUrl } from '@/components/driverOnboarding/VehicleCatalogGrid';
+import { Checkbox, RadioButton } from '@/components/ui/SelectionControls';
+import OnboardingLayout from '@/components/driverOnboarding/OnboardingLayout';
+import { Dropdown, TextInput } from '@/components/ui';
 import { Button } from '@/components/ui/Button';
 import { getRegistrationCredential, saveRegistrationCredential } from '@/service/driverSession';
-import { loadRegistrationForm, loadVehicleOptions, setRegistrationDriveMode } from '@/service/rest/auth';
+import { loadRegistrationForm, loadVehicleOptions, saveRegistrationPreferences, setRegistrationDriveMode, submitRegistration } from '@/service/rest/auth';
 import { clearRegistrationDraft, useRegistrationStore } from '@/store/registrationStore';
 import type { RegistrationForm } from '@/interface/driverRegistration.type';
 
@@ -35,7 +39,7 @@ jest.mock('@/service/rest/auth', () => ({
   loadVehicleOptions: jest.fn(),
   saveRegistrationVehicle: jest.fn(),
   setRegistrationDriveMode: jest.fn(),
-  verifyInvitationCode: jest.fn(),
+  saveRegistrationPreferences: jest.fn(),
   submitRegistration: jest.fn(),
 }));
 
@@ -95,93 +99,146 @@ beforeEach(async () => {
         fuel_types: [{ fuel_type_id: 'f1', name: 'Hybrid', image_url: null }],
       },
     ],
+    form: [],
+    amenities: [],
     categories: [{ category_id: 'c1', name: 'Sedan', image_url: null }],
   });
-  jest.mocked(setRegistrationDriveMode).mockResolvedValue({
-    invitation_code_required: false,
-  });
+  jest.mocked(setRegistrationDriveMode).mockImplementation(async (_token, drive_mode) => ({ drive_mode }));
+  jest.mocked(saveRegistrationPreferences).mockImplementation(async (_token, preferred_services, preferred_driver_type) => ({ preferred_services, preferred_driver_type }));
 });
 
-test('renders OnboardingChoiceCards and opens Welcome, Partner hub for own_vehicle', async () => {
-  let tree!: Renderer.ReactTestRenderer;
+let tree: Renderer.ReactTestRenderer;
+const mount = async () => {
   await act(async () => {
-    tree = Renderer.create(
-      <SafeAreaProvider>
-        <DriverRegistrationScreen />
-      </SafeAreaProvider>,
-    );
+    tree = Renderer.create(<SafeAreaProvider><DriverRegistrationScreen /></SafeAreaProvider>);
   });
+};
+const continueBtn = () => tree.root.findAllByType(Button).find(node => node.props.testID === 'onboarding-continue')!;
+const next = async () => { await act(async () => continueBtn().props.onPress()); };
+const checkbox = (label: string) => tree.root.findAllByType(Checkbox).find(node => node.props.label === label)!;
+const radio = (label: string) => tree.root.findAllByType(RadioButton).find(node => node.props.label === label)!;
+const select = async (testID: string) => { await act(async () => tree.root.findAllByProps({ testID })[0].props.onPress()); };
+afterEach(async () => { await act(async () => tree?.unmount()); });
 
-  expect(JSON.stringify(tree.toJSON())).toContain('How would you like to drive?');
+test('Own Vehicle uses separate services/work screens, hides Staff, then opens category details and saves them locally', async () => {
+  await mount();
   const cards = tree.root.findAllByType(OnboardingChoiceCard);
   expect(cards).toHaveLength(2);
-  expect(cards[0].props.badges).toEqual(['Fleet Partner']);
-  expect(cards[0].props.title).toBe('Drive with a chauffeur partner');
-  expect(cards[1].props.badges).toEqual(['Own Vehicle']);
-  expect(cards[1].props.title).toBe('Drive independently');
-
-  const continueBtn = () =>
-    tree.root
-      .findAllByType(Button)
-      .find(node => node.props.testID === 'onboarding-continue')!;
-
+  expect(cards[0].props.title).toBe('Company Vehicle');
+  expect(cards[1].props.title).toBe('Own Vehicle');
   expect(continueBtn().props.disabled).toBe(true);
   await act(async () => cards[1].props.onPress());
   expect(continueBtn().props.disabled).toBe(false);
-
-  await act(async () => continueBtn().props.onPress());
+  await next();
   expect(setRegistrationDriveMode).toHaveBeenCalledWith('reg-token', 'own_vehicle');
-  expect(loadVehicleOptions).toHaveBeenCalledWith('reg-token');
-  const json = JSON.stringify(tree.toJSON());
-  expect(json).toContain('Welcome, Partner');
-  expect(json).toContain('Vehicle Details');
-  expect(json).toContain('User Profile');
-  expect(continueBtn().props.title).toBe('Submit Application');
+  expect(loadVehicleOptions).not.toHaveBeenCalled();
+  expect(tree.root.findAllByProps({ testID: 'registration-services' }).length).toBeGreaterThan(0);
+  expect(tree.root.findAllByType(RadioButton)).toHaveLength(0);
   expect(continueBtn().props.disabled).toBe(true);
-
-  await act(async () =>
-    tree.root
-      .findAllByProps({ testID: 'open-vehicle-details' })[0]
-      .props.onPress(),
-  );
-  expect(JSON.stringify(tree.toJSON())).toContain('Select vehicle type');
-  expect(tree.root.findAllByProps({ testID: 'vehicle-type-grid' }).length).toBeGreaterThan(0);
-  expect(
-    resolveCatalogImageUrl('/v1/driver-registration/catalog-images/car.jpg'),
-  ).toBe('https://test.invalid/v1/driver-registration/catalog-images/car.jpg');
-  expect(continueBtn().props.disabled).toBe(true);
-
-  await act(async () =>
-    tree.root.findAllByProps({ testID: 'vehicle-type-car' })[0].props.onPress(),
-  );
+  await act(async () => checkbox('Ride Booking').props.onValueChange(true));
+  await act(async () => checkbox('Chauffeur Service').props.onValueChange(true));
   expect(continueBtn().props.disabled).toBe(false);
-  await act(async () => continueBtn().props.onPress());
-  expect(JSON.stringify(tree.toJSON())).toContain('Select vehicle brand');
+  await next();
+  expect(tree.root.findAllByProps({ testID: 'registration-workPreference' }).length).toBeGreaterThan(0);
+  expect(tree.root.findAllByType(Checkbox)).toHaveLength(0);
+  expect(tree.root.findAllByType(RadioButton).map(node => node.props.label)).toEqual(['Hybrid', 'Freelancer']);
+  expect(continueBtn().props.disabled).toBe(true);
+  await act(async () => radio('Freelancer').props.onValueChange(true));
+  await next();
+  expect(saveRegistrationPreferences).toHaveBeenCalledWith('reg-token', ['ride', 'chauffeur'], 'freelance');
+  expect(loadVehicleOptions).not.toHaveBeenCalled();
+  expect(JSON.stringify(tree.toJSON())).toContain('Personal details');
+  await select('registration-category-personal');
+  expect(JSON.stringify(tree.toJSON())).toContain('First name');
+  await act(async () => useRegistrationStore.getState().updateAnswer('first_name', 'Test'));
+  await next();
+  expect(submitRegistration).not.toHaveBeenCalled();
+  expect(JSON.stringify(tree.toJSON())).toContain('Completed');
+  await next();
+  await act(async () => checkbox(i18n.t('partnerAuth.agree')).props.onValueChange(true));
+  jest.mocked(submitRegistration).mockResolvedValueOnce({ id: 'app-1', state: 'invited', fleet_required: true });
+  await next();
+  expect(loadVehicleOptions).toHaveBeenCalledWith('reg-token');
+  expect(tree.root.findAllByProps({ testID: 'registration-checklist-vehicle' }).length).toBeGreaterThan(0);
+  await select('registration-category-model');
+  expect(tree.root.findAllByType(Dropdown)).toHaveLength(0);
+  expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
+  expect(continueBtn().props.disabled).toBe(true);
+  await select('vehicle-step-type-car');
+  await next();
+  expect(JSON.stringify(tree.toJSON())).toContain('Toyota');
+  await select('vehicle-step-brand-b1');
+  await next();
+  await select('vehicle-step-model-m1');
+  await next();
+  await select('vehicle-step-category-c1');
+  await next();
+  expect(tree.root.findByType(SelectDropdown).props.data[0].fuel_type_id).toBe('f1');
+  await act(async () => tree.root.findByType(OnboardingLayout).props.onBack());
+  expect(tree.root.findAllByProps({ testID: 'vehicle-step-category-c1' }).length).toBeGreaterThan(0);
+  expect(continueBtn().props.disabled).toBe(false);
+  await next();
+  await act(async () => {
+    const picker = tree.root.findByType(SelectDropdown);
+    picker.props.onSelect(picker.props.data[0], 0);
+  });
+  await act(async () => tree.root.findAllByType(TextInput).find(node => node.props.testID === 'registration-vehicle-number')!.props.onChangeText('RJ14AB1234'));
+  await next();
+  expect(tree.root.findAllByProps({ testID: 'registration-checklist-vehicle' }).length).toBeGreaterThan(0);
+  expect(JSON.stringify(tree.toJSON())).toContain('Completed');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('invitation-code');
+});
 
-  await act(async () =>
-    tree.root.findAllByProps({ testID: 'vehicle-brand-b1' })[0].props.onPress(),
-  );
-  await act(async () => continueBtn().props.onPress());
-  expect(JSON.stringify(tree.toJSON())).toContain('Select vehicle model');
+test('Company Vehicle offers Staff and preserves service/work choices through Back', async () => {
+  await mount();
+  await select('mode-fleet');
+  await next();
+  await act(async () => checkbox('Chauffeur Service').props.onValueChange(true));
+  await next();
+  expect(tree.root.findAllByType(RadioButton).map(node => node.props.label)).toEqual(['Staff', 'Hybrid', 'Freelancer']);
+  await act(async () => radio('Staff').props.onValueChange(true));
+  await act(async () => tree.root.findByType(OnboardingLayout).props.onBack());
+  expect(checkbox('Chauffeur Service').props.value).toBe(true);
+  expect(checkbox('Ride Booking').props.value).toBe(false);
+  await next();
+  expect(radio('Staff').props.value).toBe(true);
+  await next();
+  expect(saveRegistrationPreferences).toHaveBeenCalledWith('reg-token', ['chauffeur'], 'salary');
+  expect(loadVehicleOptions).not.toHaveBeenCalled();
+  expect(JSON.stringify(tree.toJSON())).toContain('Personal details');
+});
 
-  await act(async () =>
-    tree.root.findAllByProps({ testID: 'vehicle-model-m1' })[0].props.onPress(),
-  );
-  await act(async () => continueBtn().props.onPress());
-  expect(JSON.stringify(tree.toJSON())).toContain('Select vehicle category');
-
-  await act(async () =>
-    tree.root.findAllByProps({ testID: 'vehicle-category-c1' })[0].props.onPress(),
-  );
-  await act(async () => continueBtn().props.onPress());
-  expect(JSON.stringify(tree.toJSON())).toContain('Select fuel type');
-
-  await act(async () =>
-    tree.root.findAllByProps({ testID: 'vehicle-fuel-f1' })[0].props.onPress(),
-  );
-  await act(async () => continueBtn().props.onPress());
-  expect(JSON.stringify(tree.toJSON())).toContain('Vehicle details & documents');
-  expect(continueBtn().props.title).toBe('Submit');
-
-  await act(async () => tree.unmount());
+test('bank is a separate detail with only returned fields; local Submit validates before returning to checklist', async () => {
+  jest.mocked(loadRegistrationForm).mockResolvedValue({ ...form, fields: [
+    ...form.fields,
+    { key: 'bank_account', type: 'text', label: 'Bank account from workspace', enabled: true, required: true, options: [], expiry: false },
+    { key: 'government_id_file', type: 'file', label: 'Hidden ID', enabled: false, required: true, options: [], expiry: false },
+  ] });
+  await mount();
+  await select('mode-fleet');
+  await next();
+  await act(async () => checkbox('Ride Booking').props.onValueChange(true));
+  await next();
+  await act(async () => radio('Staff').props.onValueChange(true));
+  await next();
+  expect(tree.root.findAllByProps({ testID: 'registration-category-bank' }).length).toBeGreaterThan(0);
+  expect(tree.root.findAllByProps({ testID: 'registration-category-government_id' })).toHaveLength(0);
+  await select('registration-category-bank');
+  expect(tree.root.findAllByType(TextInput).map(node => node.props.testID)).toEqual(['registration-bank_account']);
+  await next();
+  expect(tree.root.findAllByType(TextInput)[0].props.error).toBeTruthy();
+  expect(submitRegistration).not.toHaveBeenCalled();
+  await act(async () => tree.root.findAllByType(TextInput)[0].props.onChangeText('Returned bank details'));
+  jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('storage unavailable'));
+  await next();
+  expect(tree.root.findAllByProps({ testID: 'registration-detail-bank' }).length).toBeGreaterThan(0);
+  expect(submitRegistration).not.toHaveBeenCalled();
+  await next();
+  expect(tree.root.findAllByProps({ testID: 'registration-checklist-driver' }).length).toBeGreaterThan(0);
+  expect(submitRegistration).not.toHaveBeenCalled();
+  expect(loadVehicleOptions).not.toHaveBeenCalled();
+  await select('registration-category-bank');
+  expect(tree.root.findAllByType(TextInput)[0].props.value).toBe('Returned bank details');
+  await act(async () => tree.root.findByType(OnboardingLayout).props.onBack());
+  expect(tree.root.findAllByProps({ testID: 'registration-checklist-driver' }).length).toBeGreaterThan(0);
 });

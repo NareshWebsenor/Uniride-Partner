@@ -441,6 +441,7 @@
     }
   },
   "ui": {
+    "dropdownEmpty": "कोई विकल्प नहीं मिला।",
     "loading": "लोड हो रहा है…",
     "search": "खोजें",
     "clear": "साफ़ करें",
@@ -768,15 +769,15 @@
     "upload": {
       "chooseHint": "फ़ोटो या फ़ाइल चुनें",
       "imagesHint": "फ़ोटो चुनें",
-      "limit": "तस्वीर या PDF, अधिकतम 10 MB",
-      "imageLimit": "तस्वीर, अधिकतम 10 MB",
+      "limit": "तस्वीर या PDF, अधिकतम 5 MB",
+      "imageLimit": "तस्वीर, अधिकतम 5 MB",
       "replace": "{{label}} बदलें",
       "remove": "{{label}} हटाएँ",
       "preview": "चुना गया: {{label}}",
       "selecting": "फ़ाइलें खुल रही हैं…",
       "invalidType": "तस्वीर या PDF फ़ाइल चुनें।",
       "invalidImage": "तस्वीर की फ़ाइल चुनें।",
-      "tooLarge": "अधिकतम 10 MB की फ़ाइल चुनें।",
+      "tooLarge": "अधिकतम 5 MB की फ़ाइल चुनें।",
       "unreadable": "यह फ़ाइल पढ़ी नहीं जा सकी। दूसरी फ़ाइल चुनें।",
       "failed": "फ़ाइलें नहीं खुल सकीं। दोबारा कोशिश करें।"
     },
@@ -868,6 +869,7 @@
     "note": "ऐप सहायता आपातकालीन सेवा नहीं है।"
   },
   "menuDocuments": {
+    "pending": "लंबित",
     "description": "अपने ड्राइविंग और वाहन दस्तावेज़ देखें और अपडेट करें।",
     "progress_one": "{{total}} में से {{count}} दस्तावेज़ अपलोड किया गया",
     "progress_other": "{{total}} में से {{count}} दस्तावेज़ अपलोड किए गए",
@@ -933,6 +935,7 @@
     "saving": "पसंद सहेजी जा रही है…"
   },
   "homeRide": {
+    "accountNotVerified": "आपका खाता अभी सत्यापित नहीं है।",
     "offline": "ऑफ़लाइन",
     "online": "ऑनलाइन",
     "offlineTitle": "आप ऑफ़लाइन हैं",
@@ -980,6 +983,31 @@
     "retryMap": "फिर कोशिश करें"
   },
   "driverRegistration": {
+    "vehicleStepType": "वाहन का प्रकार",
+    "vehicleStepBrand": "ब्रांड",
+    "vehicleStepModel": "मॉडल",
+    "vehicleStepCategory": "वाहन श्रेणी",
+    "categories": {
+      "personal": "व्यक्तिगत जानकारी",
+      "profile_photo": "प्रोफ़ाइल फ़ोटो",
+      "driving_licence": "ड्राइविंग लाइसेंस",
+      "government_id": "सरकारी पहचान पत्र",
+      "address_proof": "पते का प्रमाण",
+      "driver_permit": "ड्राइवर परमिट",
+      "background_check": "पृष्ठभूमि जाँच",
+      "medical_certificate": "चिकित्सा प्रमाणपत्र",
+      "training_certificate": "प्रशिक्षण प्रमाणपत्र",
+      "work_authorization": "कार्य अनुमति",
+      "bank": "बैंक विवरण",
+      "payment": "भुगतान विवरण",
+      "model": "वाहन मॉडल"
+    },
+    "categoryDetailDescription": "आगे बढ़ने के लिए नीचे दी गई जानकारी भरें।",
+    "categoryRemaining_one": "आगे बढ़ने के लिए {{count}} आवश्यक श्रेणी पूरी करें।",
+    "categoryRemaining_other": "आगे बढ़ने के लिए {{count}} आवश्यक श्रेणियाँ पूरी करें।",
+    "categoryRemaining_zero": "आवश्यक जानकारी तैयार है। पूरा होने पर आगे बढ़ें।",
+    "categoryOptional": "वैकल्पिक",
+    "uploadTileHint": "फ़ोटो लें या फ़ाइल चुनें",
     "requestFailed": "अनुरोध पूरा नहीं हुआ। फिर कोशिश करें।",
     "restoreFailed": "रजिस्ट्रेशन वापस नहीं खुल पाया। फिर कोशिश करें।",
     "storageFailed": "सुरक्षित स्टोरेज उपलब्ध नहीं है। फिर कोशिश करें।",
@@ -1009,7 +1037,7 @@
     "loading": "कृपया प्रतीक्षा करें…",
     "draftSaveFailed": "नए बदलाव डिवाइस पर सेव नहीं हुए। स्क्रीन खुली रखें और फिर कोशिश करें।",
     "corrections": "सुधार का अनुरोध",
-    "fleet": "फ्लीट पार्टनर के साथ ड्राइव करें",
+    "fleet": "कंपनी का वाहन",
     "fleetDescription": "कंपनी का वाहन इस्तेमाल करें। वाहन की जानकारी ज़रूरी नहीं है।",
     "own": "स्वतंत्र रूप से ड्राइव करें",
     "ownDescription": "अपना वाहन और उसके दस्तावेज़ रजिस्टर करें।",
@@ -1053,12 +1081,20 @@
       "verifiedEmail": "आपका सत्यापित ईमेल बदला नहीं जा सकता।"
     },
     "uploads": {
+      "pdfReady": "PDF अपलोड हो गई",
+      "fileReady": "फ़ाइल अपलोड हो गई",
+      "previewUnavailable": "प्रीव्यू उपलब्ध नहीं है। दूसरी फ़ाइल चुनने के लिए हटाएँ।",
+      "addPhoto": "फ़ोटो जोड़ें",
+      "addFile": "फ़ोटो/फ़ाइल जोड़ें",
+      "deleteFile": "फ़ाइल हटाएँ",
+      "photoLimit": "JPEG, PNG या WebP। हर फ़ोटो अधिकतम 5 MB।",
       "choose": "फ़ाइल चुनें",
       "replace": "फ़ाइल बदलें",
       "camera": "फ़ोटो लें",
       "gallery": "फ़ोटो चुनें",
       "cameraOption": "कैमरा",
       "galleryOption": "गैलरी",
+      "filesOption": "फ़ाइलें",
       "deletePhoto": "फ़ोटो हटाएँ",
       "document": "दस्तावेज़ चुनें",
       "title": "दस्तावेज़ अपलोड करें",
@@ -1072,14 +1108,16 @@
       "failed": "फ़ाइल अपलोड नहीं हुई। फिर कोशिश करें।",
       "pickFailed": "फ़ाइल पिकर नहीं खुला। अनुमतियाँ जाँचें और फिर कोशिश करें।",
       "retry": "फिर अपलोड करें",
-      "replaceHint": "नई फ़ाइल अपलोड होने तक मौजूदा दस्तावेज़ चुना रहेगा।"
+      "replaceHint": "नई फ़ाइल अपलोड होने तक मौजूदा दस्तावेज़ चुना रहेगा।",
+      "documentOption": "दस्तावेज़ चुनें",
+      "imagesLimit": "JPEG, PNG या WebP। हर फ़ोटो अधिकतम 5 MB, कुल 10 फ़ोटो।"
     },
     "vehicleHeading": "आपका वाहन",
     "vehicleCatalogEmpty": "इस वर्कस्पेस में कोई वाहन उपलब्ध नहीं है। कृपया बाद में कोशिश करें।",
     "vehicleType": "वाहन का प्रकार *",
     "vehicleBrand": "ब्रांड *",
     "vehicleModel": "मॉडल *",
-    "vehicleFuel": "ईंधन का प्रकार (वैकल्पिक)",
+    "vehicleFuel": "ईंधन का प्रकार *",
     "vehicleFuelNone": "चुना नहीं गया",
     "vehicleYear": "निर्माण का वर्ष *",
     "vehicleRegistration": "पंजीकरण नंबर *",
@@ -1089,14 +1127,56 @@
     "vehiclePollution": "प्रदूषण प्रमाणपत्र (वैकल्पिक)",
     "vehicleRequired": "यह जानकारी आवश्यक है।",
     "vehicleInvalidChoice": "उपलब्ध विकल्प चुनें।",
-    "vehicleYearError": "1980 से {{year}} तक का वर्ष दर्ज करें।",
+    "vehicleYearError": "1950 से {{year}} तक का वर्ष दर्ज करें।",
     "vehicleRegistrationError": "2–20 अक्षरों का पंजीकरण नंबर दर्ज करें।",
     "vehicleColourError": "1–40 अक्षरों में रंग दर्ज करें।",
     "vehicleExpiryError": "आज या बाद की वैध समाप्ति तिथि चुनें।",
     "tryShortly": "सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।",
     "mobileOptional": "वैकल्पिक। बिना नंबर के आगे बढ़ सकते हैं। नंबर दर्ज करने पर आगे बढ़ते समय उसे सहेजा जाएगा।",
     "passwordSaved": "आपका पासवर्ड सेव हो गया है।",
-    "optionalField": "{{label}} (वैकल्पिक)"
+    "optionalField": "{{label}} (वैकल्पिक)",
+    "vehicleChoiceTitle": "आप कौन सा वाहन चलाएँगे?",
+    "companyVehicle": "कंपनी का वाहन",
+    "ownVehicle": "अपना वाहन",
+    "servicesTitle": "अपनी सेवाएँ चुनें",
+    "servicesDescription": "आप जो सेवाएँ देना चाहते हैं, उनमें से एक या दोनों चुनें।",
+    "workPreferenceTitle": "आप कैसे काम करना चाहेंगे?",
+    "workPreferenceDescription": "काम करने का अपना पसंदीदा तरीका चुनें।",
+    "preferenceNotice": "ये आपकी प्राथमिकताएँ हैं। आवेदन स्वीकार करते समय कंपनी अंतिम निर्णय लेगी।",
+    "preferencesRequired": "अपनी सेवाएँ और काम करने का तरीका चुनें।",
+    "services": {
+      "ride": "राइड बुकिंग",
+      "chauffeur": "शोफ़र सेवा"
+    },
+    "driverTypes": {
+      "salary": "स्टाफ़",
+      "salary_commission": "हाइब्रिड",
+      "freelance": "फ़्रीलांसर"
+    },
+    "vehicleNumberError": "शून्य या उससे बड़ी मान्य संख्या दर्ज करें।",
+    "vehicleImagesError": "अधिकतम 10 JPEG, PNG या WebP फ़ोटो जोड़ें।",
+    "vehicleUnsupportedField": "यह वाहन फ़ील्ड समर्थित नहीं है। कृपया सहायता से संपर्क करें।",
+    "vehicleDateError": "YYYY-MM-DD प्रारूप में मान्य तारीख दर्ज करें।",
+    "vehicleAmenities": "वाहन की सुविधाएँ",
+    "vehicleImageLabel": "वाहन की फ़ोटो {{index}}",
+    "vehicleImagesHint": "अधिकतम 10 फ़ोटो अपलोड करें (JPEG, PNG या WebP)।",
+    "vehicleParts": {
+      "number": "नंबर",
+      "issue_date": "जारी होने की तारीख",
+      "valid_until": "समाप्ति तिथि",
+      "file": "दस्तावेज़",
+      "authority": "जारी करने वाला प्राधिकरण",
+      "provider": "बीमा प्रदाता",
+      "policy_type": "पॉलिसी का प्रकार",
+      "coverage_amount": "बीमा राशि"
+    },
+    "vehiclePolicies": {
+      "comprehensive": "व्यापक",
+      "third_party": "तृतीय पक्ष",
+      "own_damage": "स्वयं की क्षति",
+      "other": "अन्य"
+    },
+    "clearDocument": "दस्तावेज़ हटाएँ"
   },
   "trips": {
     "completed": "पूर्ण",

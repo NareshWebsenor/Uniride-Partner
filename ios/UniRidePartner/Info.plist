@@ -35,6 +35,10 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string/>
+	<key>NSCameraUsageDescription</key>
+	<string>Take profile and document photos for your driver registration.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select profile and document photos for your driver registration.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock BharatTalk.</string>
 	<key>RCTNewArchEnabled</key>

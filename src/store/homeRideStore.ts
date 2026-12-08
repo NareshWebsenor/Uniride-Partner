@@ -1,3 +1,6 @@
+import { useRegistrationStore } from '@/store/registrationStore';
+import { canDriverGoOnline } from '@/utils/driverAccess';
+import { useAuthStore } from '@/store/authStore';
 import { create } from 'zustand';
 import { logger } from '@/utils/logger';
 
@@ -45,7 +48,7 @@ export function createDemoOffer(now: number): RideOffer {
 export const useHomeRideStore = create<HomeRideStore>((set, get) => ({
   ride: { status: 'offline' },
   goOnline: () => {
-    if (get().ride.status !== 'offline') return;
+    if (!canDriverGoOnline() || get().ride.status !== 'offline') return;
     set({ ride: { status: 'online', demoDueAt: Date.now() + 5000 } });
     logger.info('home.preview.online', { scope: 'home' });
   },
@@ -55,13 +58,14 @@ export const useHomeRideStore = create<HomeRideStore>((set, get) => ({
     logger.info('home.preview.offline', { scope: 'home' });
   },
   receiveOffer: (offer) => {
-    if (get().ride.status !== 'online' || offer.expiresAt <= Date.now() ||
+    if (!canDriverGoOnline() || get().ride.status !== 'online' || offer.expiresAt <= Date.now() ||
       !Number.isFinite(offer.expiresAt) || !Number.isFinite(offer.durationMs) ||
       offer.durationMs <= 0) return;
     set({ ride: { status: 'request', offer } });
     logger.info('home.preview.offer_received', { scope: 'home' });
   },
   tick: () => {
+    if (!canDriverGoOnline()) { get().reset(); return; }
     const ride = get().ride;
     if (ride.status === 'online' && ride.demoDueAt !== null && Date.now() >= ride.demoDueAt) {
       get().receiveOffer(createDemoOffer(Date.now()));
@@ -97,3 +101,12 @@ export const useHomeRideStore = create<HomeRideStore>((set, get) => ({
   },
   reset: () => set({ ride: { status: 'offline' } }),
 }));
+
+// Losing backend approval/session immediately clears any local online preview.
+useAuthStore.subscribe(() => {
+  if (!canDriverGoOnline()) useHomeRideStore.getState().reset();
+});
+
+useRegistrationStore.subscribe(() => {
+  if (!canDriverGoOnline() && useHomeRideStore.getState().ride.status !== 'offline') useHomeRideStore.getState().reset();
+});

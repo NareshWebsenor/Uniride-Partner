@@ -1,3 +1,5 @@
+import { restoreRegistrationDraft } from '@/store/registrationStore';
+import { hasPendingApplication } from '@/utils/driverAccess';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ASYNC_KEYS } from '@/constants/storage';
 import { useAuthStore } from '@/store/authStore';
@@ -51,5 +53,7 @@ export async function hasActiveCustomerSession(): Promise<boolean> {
 
 // Customer helper remains for the deferred biometric gate; driver startup uses Keychain.
 export async function readStartupDestination(): Promise<StartupDestination> {
-  return { name: await restoreDriverSession() ? 'MainStack' : 'LoginScreen' };
+  if (await restoreDriverSession()) return { name: 'MainStack' };
+  await restoreRegistrationDraft();
+  return { name: hasPendingApplication() ? 'MainStack' : 'LoginScreen' };
 }

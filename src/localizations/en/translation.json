@@ -474,6 +474,7 @@
     }
   },
   "ui": {
+    "dropdownEmpty": "No options found.",
     "loading": "Loading…",
     "search": "Search",
     "clear": "Clear",
@@ -801,15 +802,15 @@
     "upload": {
       "chooseHint": "Choose a photo or file",
       "imagesHint": "Choose a photo",
-      "limit": "Images or PDF, up to 10 MB",
-      "imageLimit": "Images up to 10 MB",
+      "limit": "Images or PDF, up to 5 MB",
+      "imageLimit": "Images up to 5 MB",
       "replace": "Replace {{label}}",
       "remove": "Remove {{label}}",
       "preview": "Selected {{label}}",
       "selecting": "Opening files…",
       "invalidType": "Choose an image or PDF file.",
       "invalidImage": "Choose an image file.",
-      "tooLarge": "Choose a file up to 10 MB.",
+      "tooLarge": "Choose a file up to 5 MB.",
       "unreadable": "This file could not be read. Choose another file.",
       "failed": "Could not open files. Please try again."
     },
@@ -901,6 +902,7 @@
     "note": "App support is not an emergency service."
   },
   "menuDocuments": {
+    "pending": "Pending",
     "description": "Manage your driving and vehicle documents.",
     "progress_one": "{{count}} of {{total}} documents uploaded",
     "progress_other": "{{count}} of {{total}} documents uploaded",
@@ -966,6 +968,7 @@
     "saving": "Saving preference…"
   },
   "homeRide": {
+    "accountNotVerified": "Your account is not verified.",
     "offline": "Offline",
     "online": "Online",
     "offlineTitle": "You’re offline",
@@ -1013,6 +1016,31 @@
     "retryMap": "Retry"
   },
   "driverRegistration": {
+    "vehicleStepType": "Vehicle type",
+    "vehicleStepBrand": "Brand",
+    "vehicleStepModel": "Model",
+    "vehicleStepCategory": "Vehicle category",
+    "categories": {
+      "personal": "Personal details",
+      "profile_photo": "Profile picture",
+      "driving_licence": "Driving licence",
+      "government_id": "Government ID",
+      "address_proof": "Address proof",
+      "driver_permit": "Driver permit",
+      "background_check": "Background check",
+      "medical_certificate": "Medical certificate",
+      "training_certificate": "Training certificate",
+      "work_authorization": "Right to work",
+      "bank": "Bank details",
+      "payment": "Payment details",
+      "model": "Vehicle model"
+    },
+    "categoryDetailDescription": "Complete the details below to continue.",
+    "categoryRemaining_one": "Complete {{count}} required category to continue.",
+    "categoryRemaining_other": "Complete {{count}} required categories to continue.",
+    "categoryRemaining_zero": "Your required details are ready. Continue when you are finished.",
+    "categoryOptional": "Optional",
+    "uploadTileHint": "Take a photo or choose a file",
     "requestFailed": "Unable to complete the request. Please try again.",
     "restoreFailed": "Unable to restore your registration. Please try again.",
     "storageFailed": "Secure storage is unavailable. Please try again.",
@@ -1042,7 +1070,7 @@
     "loading": "Please wait…",
     "draftSaveFailed": "Your latest changes could not be saved on this device. Keep this screen open and try again.",
     "corrections": "Changes requested",
-    "fleet": "Drive with a fleet partner",
+    "fleet": "Company Vehicle",
     "fleetDescription": "Use the company's vehicle. No vehicle details are required.",
     "own": "Drive independently",
     "ownDescription": "Register your own vehicle and its documents.",
@@ -1086,12 +1114,20 @@
       "verifiedEmail": "Your verified email cannot be changed."
     },
     "uploads": {
+      "pdfReady": "PDF uploaded",
+      "fileReady": "File uploaded",
+      "previewUnavailable": "Preview unavailable. Delete to choose another file.",
+      "addPhoto": "Add photo",
+      "addFile": "Add photo/file",
+      "deleteFile": "Delete file",
+      "photoLimit": "JPEG, PNG or WebP. Max 5 MB per photo.",
       "choose": "Choose file",
       "replace": "Replace file",
       "camera": "Take photo",
       "gallery": "Choose photo",
       "cameraOption": "Camera",
       "galleryOption": "Gallery",
+      "filesOption": "Files",
       "deletePhoto": "Delete Photo",
       "document": "Choose document",
       "title": "Upload document",
@@ -1105,14 +1141,16 @@
       "failed": "Could not upload the file. Please try again.",
       "pickFailed": "Could not open the file picker. Check permissions and try again.",
       "retry": "Retry upload",
-      "replaceHint": "The current document stays selected until the replacement uploads successfully."
+      "replaceHint": "The current document stays selected until the replacement uploads successfully.",
+      "documentOption": "Choose document",
+      "imagesLimit": "JPEG, PNG or WebP. Max 5 MB per photo, up to 10 photos."
     },
     "vehicleHeading": "Your vehicle",
     "vehicleCatalogEmpty": "No vehicles are available in this workspace. Please try again later.",
     "vehicleType": "Vehicle type *",
     "vehicleBrand": "Brand *",
     "vehicleModel": "Model *",
-    "vehicleFuel": "Fuel type (optional)",
+    "vehicleFuel": "Fuel type *",
     "vehicleFuelNone": "Not selected",
     "vehicleYear": "Year of manufacture *",
     "vehicleRegistration": "Registration number *",
@@ -1122,14 +1160,56 @@
     "vehiclePollution": "Pollution certificate (optional)",
     "vehicleRequired": "This field is required.",
     "vehicleInvalidChoice": "Choose an available option.",
-    "vehicleYearError": "Enter a year from 1980 to {{year}}.",
+    "vehicleYearError": "Enter a year from 1950 to {{year}}.",
     "vehicleRegistrationError": "Enter a registration number of 2–20 characters.",
     "vehicleColourError": "Enter a colour of 1–40 characters.",
     "vehicleExpiryError": "Choose a valid expiry date today or later.",
     "tryShortly": "Service temporarily unavailable. Try again shortly.",
     "mobileOptional": "Optional. You can continue without a number. If provided, your number is saved when you continue.",
     "passwordSaved": "Your password has been saved.",
-    "optionalField": "{{label}} (optional)"
+    "optionalField": "{{label}} (optional)",
+    "vehicleChoiceTitle": "Which vehicle will you drive?",
+    "companyVehicle": "Company Vehicle",
+    "ownVehicle": "Own Vehicle",
+    "servicesTitle": "Choose your services",
+    "servicesDescription": "Choose one or both services you would like to offer.",
+    "workPreferenceTitle": "How would you like to work?",
+    "workPreferenceDescription": "Choose the way you would prefer to work.",
+    "preferenceNotice": "These are your preferences. The company makes the final decision when approving your application.",
+    "preferencesRequired": "Choose your services and how you would like to work.",
+    "services": {
+      "ride": "Ride Booking",
+      "chauffeur": "Chauffeur Service"
+    },
+    "driverTypes": {
+      "salary": "Staff",
+      "salary_commission": "Hybrid",
+      "freelance": "Freelancer"
+    },
+    "vehicleNumberError": "Enter a valid non-negative number.",
+    "vehicleImagesError": "Add up to 10 JPEG, PNG or WebP photos.",
+    "vehicleUnsupportedField": "This vehicle field is not supported. Please contact support.",
+    "vehicleDateError": "Enter a valid date in YYYY-MM-DD format.",
+    "vehicleAmenities": "Vehicle amenities",
+    "vehicleImageLabel": "Vehicle photo {{index}}",
+    "vehicleImagesHint": "Upload up to 10 photos (JPEG, PNG or WebP).",
+    "vehicleParts": {
+      "number": "Number",
+      "issue_date": "Issue date",
+      "valid_until": "Expiry date",
+      "file": "Document",
+      "authority": "Issuing authority",
+      "provider": "Insurance provider",
+      "policy_type": "Policy type",
+      "coverage_amount": "Coverage amount"
+    },
+    "vehiclePolicies": {
+      "comprehensive": "Comprehensive",
+      "third_party": "Third party",
+      "own_damage": "Own damage",
+      "other": "Other"
+    },
+    "clearDocument": "Clear document"
   },
   "trips": {
     "completed": "Completed",

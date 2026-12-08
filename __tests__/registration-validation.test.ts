@@ -9,10 +9,10 @@ const email = 'verified@example.test';
 const errors = (spec: Partial<RegistrationField>, answer: unknown) =>
   validateAnswers([field(spec)], { field: answer } as Parameters<typeof validateAnswers>[1], email);
 
-test('phone stays optional and never reaches answers, including required legacy schema and custom tel keys', () => {
+test('verified phone is excluded while generic tel fields follow server requirements', () => {
   const fields = [field({ key: 'phone', required: true }), field({ key: 'contact_number', type: 'tel', required: true })];
-  expect(validateAnswers(fields, {}, email)).toEqual({});
-  expect(cleanAnswers(fields, { phone: '+919876543210', contact_number: '+971501234567' }, email)).toEqual({});
+  expect(validateAnswers(fields, {}, email)).toHaveProperty('contact_number');
+  expect(cleanAnswers(fields, { phone: '+919876543210', contact_number: '+971501234567' }, email)).toEqual({ contact_number: '+971501234567' });
 });
 
 test('required controls distinguish false, zero string, whitespace and empty objects', () => {
@@ -83,4 +83,11 @@ test('patternMessage stays verbatim and bad schema regex cannot silently pass', 
 test('unknown enabled field types fail closed', () => {
   const unknown = JSON.parse('{"type":"new-server-type"}') as Partial<RegistrationField>;
   expect(errors(unknown, undefined)).toHaveProperty('field');
+});
+
+test('document valid_until rejects past dates and non-expiring uploads omit stale expiry', () => {
+  const fields = [field({ key: 'government_id_valid_until', type: 'date' })];
+  expect(validateAnswers(fields, { government_id_valid_until: '2000-01-01' }, email)).toHaveProperty('government_id_valid_until');
+  expect(cleanAnswers([field({ key: 'photo', type: 'file', expiry: false })],
+    { photo: { name: 'photo.jpg', expires_on: '2000-01-01' } }, email)).toEqual({ photo: { name: 'photo.jpg' } });
 });
