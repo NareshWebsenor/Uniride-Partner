@@ -21,6 +21,28 @@ type AuthStore = {
   resetUser: () => void;
 };
 
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA).filter(key => objA[key] !== undefined);
+  const keysB = Object.keys(objB).filter(key => objB[key] !== undefined);
+  return keysA.length === keysB.length && keysA.every(key => sameValue(objA[key], objB[key]));
+}
+
+export function isSameDriverProfile(
+  a: DriverProfile | null | undefined,
+  b: DriverProfile | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return sameValue(a, b);
+}
+
 // Secrets live in Keychain; this store is only the active in-memory session.
 export const useAuthStore = create<AuthStore>(set => ({
   token: null, refreshToken: null, sessionExpiresAt: null, driverUser: null, driverProfile: null,
@@ -28,7 +50,9 @@ export const useAuthStore = create<AuthStore>(set => ({
   setUserData: payload => set({
     token: payload.accessToken, refreshToken: payload.refreshToken, user: payload.user,
   }),
-  setDriverProfile: driverProfile => set({ driverProfile }),
+  setDriverProfile: driverProfile => set(state => (
+    isSameDriverProfile(state.driverProfile, driverProfile) ? state : { driverProfile }
+  )),
   updateUserProfile: payload => set(state => ({ user: { ...state.user, ...payload } })),
   setUserRole: role => set({ role }),
   setOnBoardingStatus: onBoardingStatus => set({ onBoardingStatus }),

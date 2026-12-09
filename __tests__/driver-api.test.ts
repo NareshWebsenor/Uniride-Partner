@@ -2,6 +2,7 @@ import { driverClient, driverRequest, parseRetryAfter } from '@/service/rest/dri
 import { _makeAxiosGetRequest, _makeAxiosPostRequest, client } from '@/service/rest';
 import { ENDPOINTS } from '@/service/config';
 import { logoutDriverSession } from '@/service/rest/account';
+import { updateDriverAvailability } from '@/service/rest/driverAvailability';
 import { AxiosError } from 'axios';
 import { clearDriverSession, getDriverSessionToken } from '@/service/driverSession';
 import {
@@ -83,6 +84,92 @@ it('shared GET helper and getDriverProfile use driver session and return body', 
   await expect(_makeAxiosGetRequest('/driver/me', { search: 'a&b' }, { api: 'driver', authenticated: true }))
     .resolves.toMatchObject({ id: 'user-1' });
   expect(fetchMock).toHaveBeenLastCalledWith('https://driver.example/v1/driver/me?search=a%26b', expect.anything());
+});
+
+it('getDriverProfile normalizes driver_id and first_name/last_name payload from /driver/me', async () => {
+  fetchMock.mockResolvedValueOnce(respond({
+    availability: 'offline',
+    driver_id: '01a25944-0d75-7790-a451-be68908ab90d',
+    driver_type: 'salary_commission',
+    email: 'naresh@gmail.com',
+    first_name: 'Naresh Di',
+    last_name: 'Gaddi',
+    phone: '+919988776655',
+    status: 'active',
+  }));
+  await expect(getDriverProfile()).resolves.toEqual({
+    id: '01a25944-0d75-7790-a451-be68908ab90d',
+    driver_id: '01a25944-0d75-7790-a451-be68908ab90d',
+    email: 'naresh@gmail.com',
+    name: 'Naresh Di Gaddi',
+    first_name: 'Naresh Di',
+    last_name: 'Gaddi',
+    phone: '+919988776655',
+    status: 'active',
+    availability: 'offline',
+    driver_type: 'salary_commission',
+  });
+});
+
+it('getDriverProfile preserves photo, licence, documents, vehicle, and preferences from full /driver/me payload', async () => {
+  fetchMock.mockResolvedValueOnce(respond({
+    driver_id: '01a25944-0d75-7790-a451-be68908ab90d',
+    code: 'DRV00009',
+    first_name: 'Naresh Di',
+    last_name: 'Gaddi',
+    name: 'Naresh Di Gaddi',
+    email: 'naresh@gmail.com',
+    phone: '+919988776655',
+    photo: { name: 'avatar.jpg', url: '/v1/driver/files/avatar.jpg' },
+    driver_type: 'salary_commission',
+    drive_mode: 'own_vehicle',
+    status: 'active',
+    availability: 'offline',
+    service_eligibility: ['chauffeur'],
+    licence: {
+      number: '123456',
+      expires_on: '2027-01-31',
+      expiry_status: 'valid',
+      issue_date: '2026-04-13',
+      authority: 'test',
+      file: { name: 'lic.jpg', url: '/v1/driver/files/lic.jpg' },
+    },
+    documents: [{
+      key: 'government_id',
+      label: 'Government ID',
+      number: '9988776655',
+      issue_date: '2026-08-17',
+      valid_until: '2027-03-31',
+      authority: '123456789',
+      file: { name: 'gov.jpg', url: '/v1/driver/files/gov.jpg' },
+      expiry_status: 'valid',
+    }],
+    vehicle: {
+      vehicle_id: 'veh-1',
+      code: 'VEH00040',
+      name: 'Chevrolet Silverado Coach',
+      brand: 'Chevrolet',
+      model: 'Silverado Coach',
+      category: 'Bike',
+      registration_number: '123456789',
+      color: 'white',
+      year: 2020,
+      passenger_capacity: 35,
+      luggage_capacity: 35,
+      operational_status: 'available',
+      image_url: '/v1/driver/vehicle/image',
+      insurance: { provider: null, expires_on: null, expiry_status: null },
+      next_service_date: null,
+    },
+    preferences: { services: ['chauffeur'], driver_type: 'freelance' },
+  }));
+  const profile = await getDriverProfile();
+  expect(profile.code).toBe('DRV00009');
+  expect(profile.photo?.url).toBe('/v1/driver/files/avatar.jpg');
+  expect(profile.licence?.number).toBe('123456');
+  expect(profile.documents?.[0].key).toBe('government_id');
+  expect(profile.vehicle?.name).toBe('Chevrolet Silverado Coach');
+  expect(profile.preferences).toEqual({ services: ['chauffeur'], driver_type: 'freelance' });
 });
 
 it('driver fields uses invitation GET without body or login bearer', async () => {
@@ -176,6 +263,30 @@ it('saves both service preferences with work preference and workspace, without b
     headers: expect.objectContaining({ 'Content-Type': 'application/json', 'X-Uniride-Workspace': 'uniride' }),
   }));
   expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
+});
+
+it.each(['available', 'offline', 'on_break'] as const)('updateDriverAvailability posts %s with driver token', async availability => {
+  fetchMock.mockResolvedValueOnce(respond({ driver_id: 'drv-1', availability }));
+  await expect(updateDriverAvailability(availability)).resolves.toEqual({ driver_id: 'drv-1', availability });
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver/availability', expect.objectContaining({
+    method: 'POST',
+    body: JSON.stringify({ availability }),
+    headers: expect.objectContaining({
+      Authorization: 'Bearer login-session',
+      'Content-Type': 'application/json',
+      'X-Uniride-Workspace': 'uniride',
+    }),
+  }));
+});
+
+it.each([
+  {},
+  { driver_id: '', availability: 'available' },
+  { driver_id: 'drv-1', availability: 'invalid' },
+  'bad',
+])('updateDriverAvailability rejects invalid payload %j', async payload => {
+  fetchMock.mockResolvedValueOnce(respond(payload));
+  await expect(updateDriverAvailability('available')).rejects.toMatchObject({ code: 'invalid_response' });
 });
 
 it.each([
@@ -548,4 +659,28 @@ it('vehicle fields uses invitation GET and sends neither body nor login bearer',
     headers: expect.objectContaining({ 'X-Driver-Invitation': 'invitation', 'X-Uniride-Workspace': 'uniride' }),
   }));
   expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
+});
+
+it.each(['available', 'offline', 'on_break'] as const)('updateDriverAvailability posts %s with driver token', async availability => {
+  fetchMock.mockResolvedValueOnce(respond({ driver_id: 'drv-1', availability }));
+  await expect(updateDriverAvailability(availability)).resolves.toEqual({ driver_id: 'drv-1', availability });
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver/availability', expect.objectContaining({
+    method: 'POST',
+    body: JSON.stringify({ availability }),
+    headers: expect.objectContaining({
+      Authorization: 'Bearer login-session',
+      'Content-Type': 'application/json',
+      'X-Uniride-Workspace': 'uniride',
+    }),
+  }));
+});
+
+it.each([
+  {},
+  { driver_id: '', availability: 'available' },
+  { driver_id: 'drv-1', availability: 'invalid' },
+  'bad',
+])('updateDriverAvailability rejects invalid payload %j', async payload => {
+  fetchMock.mockResolvedValueOnce(respond(payload));
+  await expect(updateDriverAvailability('available')).rejects.toMatchObject({ code: 'invalid_response' });
 });

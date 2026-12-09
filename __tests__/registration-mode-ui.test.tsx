@@ -32,6 +32,7 @@ jest.mock('@/service/config', () => ({
 jest.mock('@/service/driverSession', () => ({
   getRegistrationCredential: jest.fn(),
   clearRegistrationCredential: jest.fn(),
+  savePendingDriverSession: jest.fn(),
   saveRegistrationCredential: jest.fn(),
 }));
 jest.mock('@/service/rest/auth', () => ({

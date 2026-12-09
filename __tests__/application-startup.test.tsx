@@ -5,8 +5,9 @@ import '@/localizations';
 import Renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Application from '@/navigations/Application';
-import { restoreDriverSession } from '@/service/driverSession';
-import { useAuthStore } from '@/store/authStore';
+import { restoreDriverSession, syncDriverProfileCache } from '@/service/driverSession';
+import { getDriverProfile } from '@/service/rest/auth';
+import { isSameDriverProfile, useAuthStore } from '@/store/authStore';
 import { resolveTheme, useThemeStore } from '@/store/themeStore';
 import { navigationRef } from '@/utils/navigation.utils';
 
@@ -22,6 +23,10 @@ jest.mock('@/service/driverSession', () => ({
   clearDriverSession: jest.fn().mockResolvedValue(undefined),
   getRegistrationCredential: jest.fn().mockResolvedValue(null),
   restoreDriverSession: jest.fn().mockResolvedValue(false),
+  syncDriverProfileCache: jest.fn(),
+}));
+jest.mock('@/service/rest/auth', () => ({
+  getDriverProfile: jest.fn().mockRejectedValue(new Error('offline')),
 }));
 jest.mock('@/service/config', () => ({
   DRIVER_API_URL: 'https://driver.example.test/v1',
@@ -43,6 +48,13 @@ beforeEach(async () => {
   useThemeStore.setState(resolveTheme('light', 'light'));
   useAuthStore.getState().resetUser();
   jest.mocked(restoreDriverSession).mockResolvedValue(false);
+  jest.mocked(getDriverProfile).mockRejectedValue(new Error('offline'));
+  jest.mocked(syncDriverProfileCache).mockImplementation(async (profile) => {
+    const prev = useAuthStore.getState().driverProfile;
+    if (isSameDriverProfile(prev, profile)) return false;
+    useAuthStore.getState().setDriverProfile(profile);
+    return true;
+  });
 });
 
 afterEach(() => {
@@ -152,5 +164,105 @@ test('pending submission restores Home without a session and keeps all five tabs
   expect(tree.root.findAllByProps({ testID: 'home-screen' }).length).toBeGreaterThan(0);
   const main = navigationRef.getRootState().routes.find(route => route.name === 'MainStack');
   expect(main?.state?.routes.map(route => route.name)).toEqual(['Home', 'Trips', 'Earnings', 'Inbox', 'Menu']);
+  await act(async () => tree.unmount());
+});
+
+test('always calls /driver/me on restart even with cached profile and updates only when changed', async () => {
+  const cachedProfile = {
+    id: 'user-1',
+    driver_id: 'drv-1',
+    email: 'driver@example.com',
+    name: 'Naresh Di Gaddi',
+    status: 'pending',
+  };
+  jest.mocked(restoreDriverSession).mockImplementationOnce(async () => {
+    useAuthStore.setState({
+      token: 'driver-session-token',
+      sessionExpiresAt: Date.now() + 60_000,
+      driverProfile: cachedProfile,
+    });
+    return true;
+  });
+  jest.mocked(getDriverProfile).mockResolvedValueOnce({ ...cachedProfile });
+
+  let tree!: Renderer.ReactTestRenderer;
+  await act(async () => {
+    tree = Renderer.create(
+      <SafeAreaProvider><ToastProvider><Application /></ToastProvider></SafeAreaProvider>,
+    );
+    await flushPromises();
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(700);
+    await flushPromises();
+  });
+
+  expect(getDriverProfile).toHaveBeenCalledTimes(1);
+  expect(syncDriverProfileCache).toHaveBeenCalledWith(cachedProfile);
+  expect(useAuthStore.getState().driverProfile).toBe(cachedProfile);
+  await act(async () => tree.unmount());
+
+  // Next restart: backend returns approved profile; store updates to the new profile.
+  const approvedProfile = { ...cachedProfile, status: 'active' };
+  await saveRegistrationStatus('application', 'driver@example.com', 'pending_review');
+  useAuthStore.getState().resetUser();
+  jest.mocked(restoreDriverSession).mockImplementationOnce(async () => {
+    useAuthStore.setState({
+      token: 'driver-session-token',
+      sessionExpiresAt: Date.now() + 60_000,
+      driverProfile: cachedProfile,
+    });
+    return true;
+  });
+  jest.mocked(getDriverProfile).mockResolvedValueOnce(approvedProfile);
+
+  await act(async () => {
+    tree = Renderer.create(
+      <SafeAreaProvider><ToastProvider><Application /></ToastProvider></SafeAreaProvider>,
+    );
+    await flushPromises();
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(700);
+    await flushPromises();
+  });
+
+  expect(getDriverProfile).toHaveBeenCalledTimes(2);
+  expect(useAuthStore.getState().driverProfile).toEqual(approvedProfile);
+  expect(useRegistrationStore.getState().draft).toBeNull();
+  await act(async () => tree.unmount());
+});
+
+test('keeps cached driverProfile unchanged when /driver/me fails on restart', async () => {
+  const cachedProfile = {
+    id: 'user-1',
+    driver_id: 'drv-1',
+    email: 'driver@example.com',
+    name: 'Naresh Di Gaddi',
+    status: 'pending',
+  };
+  jest.mocked(restoreDriverSession).mockImplementationOnce(async () => {
+    useAuthStore.setState({
+      token: 'driver-session-token',
+      sessionExpiresAt: Date.now() + 60_000,
+      driverProfile: cachedProfile,
+    });
+    return true;
+  });
+
+  let tree!: Renderer.ReactTestRenderer;
+  await act(async () => {
+    tree = Renderer.create(
+      <SafeAreaProvider><ToastProvider><Application /></ToastProvider></SafeAreaProvider>,
+    );
+    await flushPromises();
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(700);
+    await flushPromises();
+  });
+
+  expect(getDriverProfile).toHaveBeenCalledTimes(1);
+  expect(useAuthStore.getState().driverProfile).toBe(cachedProfile);
   await act(async () => tree.unmount());
 });

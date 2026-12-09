@@ -1,6 +1,11 @@
 import { useRegistrationStore } from '@/store/registrationStore';
 import { canDriverGoOnline } from '@/utils/driverAccess';
 import { useAuthStore } from '@/store/authStore';
+import { syncDriverProfileCache } from '@/service/driverSession';
+import {
+  updateDriverAvailability,
+  type DriverAvailability,
+} from '@/service/rest/driverAvailability';
 import { create } from 'zustand';
 import { logger } from '@/utils/logger';
 
@@ -24,8 +29,11 @@ export type HomeRideState =
 
 interface HomeRideStore {
   ride: HomeRideState;
+  availabilityPending: boolean;
   goOnline: () => void;
   goOffline: () => void;
+  setAvailability: (target: DriverAvailability) => Promise<void>;
+  syncAvailability: (availability: string | undefined) => void;
   receiveOffer: (offer: RideOffer) => void;
   tick: () => void;
   decline: () => void;
@@ -47,6 +55,7 @@ export function createDemoOffer(now: number): RideOffer {
 
 export const useHomeRideStore = create<HomeRideStore>((set, get) => ({
   ride: { status: 'offline' },
+  availabilityPending: false,
   goOnline: () => {
     if (!canDriverGoOnline() || get().ride.status !== 'offline') return;
     set({ ride: { status: 'online', demoDueAt: Date.now() + 5000 } });
@@ -56,6 +65,41 @@ export const useHomeRideStore = create<HomeRideStore>((set, get) => ({
     if (get().ride.status !== 'online') return;
     set({ ride: { status: 'offline' } });
     logger.info('home.preview.offline', { scope: 'home' });
+  },
+  setAvailability: async (target) => {
+    if (get().availabilityPending) return;
+    if (target === 'available' && !canDriverGoOnline()) return;
+    set({ availabilityPending: true });
+    try {
+      const response = await updateDriverAvailability(target);
+      const currentProfile = useAuthStore.getState().driverProfile;
+      if (currentProfile) {
+        const updated = { ...currentProfile, availability: response.availability };
+        if (typeof syncDriverProfileCache === 'function') {
+          await syncDriverProfileCache(updated);
+        } else {
+          useAuthStore.getState().setDriverProfile(updated);
+        }
+      }
+      if (response.availability === 'available') {
+        if (canDriverGoOnline() && get().ride.status === 'offline') {
+          set({ ride: { status: 'online', demoDueAt: Date.now() + 5000 } });
+          logger.info('home.availability.online', { scope: 'home' });
+        }
+      } else if (get().ride.status === 'online') {
+        set({ ride: { status: 'offline' } });
+        logger.info('home.availability.offline', { scope: 'home' });
+      }
+    } finally {
+      set({ availabilityPending: false });
+    }
+  },
+  syncAvailability: (availability) => {
+    if (availability === 'available' && canDriverGoOnline() && get().ride.status === 'offline') {
+      set({ ride: { status: 'online', demoDueAt: null } });
+    } else if ((availability === 'offline' || availability === 'on_break') && get().ride.status === 'online') {
+      set({ ride: { status: 'offline' } });
+    }
   },
   receiveOffer: (offer) => {
     if (!canDriverGoOnline() || get().ride.status !== 'online' || offer.expiresAt <= Date.now() ||
@@ -99,7 +143,7 @@ export const useHomeRideStore = create<HomeRideStore>((set, get) => ({
     logger.info('home.preview.trip_started', { scope: 'home' });
     return true;
   },
-  reset: () => set({ ride: { status: 'offline' } }),
+  reset: () => set({ ride: { status: 'offline' }, availabilityPending: false }),
 }));
 
 // Losing backend approval/session immediately clears any local online preview.

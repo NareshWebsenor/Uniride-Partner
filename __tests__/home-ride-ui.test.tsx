@@ -8,9 +8,19 @@ import { Button, ToastProvider } from '@/components/ui';
 import { ScaledTextInput } from '@/components/ui/Typography';
 import SwipeAction from '@/components/ui/SwipeAction';
 import { useHomeRideStore } from '@/store/homeRideStore';
+import { updateDriverAvailability } from '@/service/rest/driverAvailability';
 import i18n from '@/localizations';
 
 jest.mock('@/service/config', () => ({ GOOGLE_API_KEY: '', GOOGLE_ROUTES_KEY: '' }));
+jest.mock('@/service/rest/driverAvailability', () => ({
+  updateDriverAvailability: jest.fn(async (availability) => ({ driver_id: 'driver', availability })),
+}));
+jest.mock('@/service/driverSession', () => ({
+  syncDriverProfileCache: jest.fn(async (profile) => {
+    require('@/store/authStore').useAuthStore.getState().setDriverProfile(profile);
+    return true;
+  }),
+}));
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -20,6 +30,11 @@ jest.mock('@react-navigation/native', () => ({
 let tree: Renderer.ReactTestRenderer;
 const originalState = AppState.currentState;
 beforeEach(async () => {
+  jest.clearAllMocks();
+  jest.mocked(updateDriverAvailability).mockImplementation(async (availability) => ({
+    driver_id: 'driver',
+    availability,
+  }));
   useAuthStore.setState({ token: 'test-session', sessionExpiresAt: 9999999999999,
     driverProfile: { id: 'driver', name: 'Test', email: 'test@example.invalid', status: 'active' } });
   jest.useFakeTimers();
@@ -41,7 +56,7 @@ const mount = async () => {
 };
 const press = async (title: string) => {
   await act(async () => {
-    tree.root.findAllByType(Button).find(node => node.props.title === title)!.props.onPress();
+    await tree.root.findAllByType(Button).find(node => node.props.title === title)!.props.onPress();
   });
 };
 
@@ -85,4 +100,22 @@ test('pending account keeps Home layout but Online shows verification toast and 
   expect(JSON.stringify(tree.toJSON())).toContain('Your account is not verified.');
   await act(async () => jest.advanceTimersByTime(6000));
   expect(useHomeRideStore.getState().ride.status).toBe('offline');
+});
+
+test('Go Online / Go Offline call availability API and show error toast on failure', async () => {
+  await mount();
+  jest.mocked(updateDriverAvailability).mockRejectedValueOnce(new Error('network'));
+  await press('Go Online');
+  expect(updateDriverAvailability).toHaveBeenCalledWith('available');
+  expect(useHomeRideStore.getState().ride.status).toBe('offline');
+  expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('driverRegistration.requestFailed'));
+
+  await press('Go Online');
+  expect(useHomeRideStore.getState().ride.status).toBe('online');
+  expect(useAuthStore.getState().driverProfile?.availability).toBe('available');
+
+  await press('Go Offline');
+  expect(updateDriverAvailability).toHaveBeenLastCalledWith('offline');
+  expect(useHomeRideStore.getState().ride.status).toBe('offline');
+  expect(useAuthStore.getState().driverProfile?.availability).toBe('offline');
 });

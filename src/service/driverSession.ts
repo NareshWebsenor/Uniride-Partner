@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACCESSIBLE, getGenericPassword, resetGenericPassword, setGenericPassword } from 'react-native-keychain';
 import { DRIVER_API_URL, DRIVER_WORKSPACE } from '@/service/config';
 import { ASYNC_KEYS } from '@/constants/storage';
-import { useAuthStore } from '@/store/authStore';
-import type { DriverLoginResponse, RegistrationCredential } from '@/interface/driverRegistration.type';
+import { isSameDriverProfile, useAuthStore } from '@/store/authStore';
+import type { DriverLoginResponse, DriverProfile, RegistrationCredential } from '@/interface/driverRegistration.type';
 import { logger } from '@/utils/logger';
 
 const SCOPE = `${DRIVER_WORKSPACE}.${encodeURIComponent(DRIVER_API_URL)}`;
@@ -37,6 +37,26 @@ export function isDriverUser(value: unknown): value is DriverLoginResponse['user
     nonempty(value.email) && typeof value.name === 'string' && value.actor_type === 'driver' &&
     Array.isArray(value.permissions) && value.permissions.every(item => typeof item === 'string') &&
     typeof value.mfa_required === 'boolean';
+}
+function toDriverProfile(value: unknown): DriverProfile | null {
+  if (!record(value) || !nonempty(value.id) || !nonempty(value.email) || typeof value.name !== 'string') {
+    return null;
+  }
+  if ((value.driver_id !== undefined && !nonempty(value.driver_id)) ||
+    (value.first_name !== undefined && typeof value.first_name !== 'string') ||
+    (value.last_name !== undefined && typeof value.last_name !== 'string') ||
+    (value.phone !== undefined && value.phone !== null && typeof value.phone !== 'string') ||
+    (value.status !== undefined && typeof value.status !== 'string') ||
+    (value.availability !== undefined && typeof value.availability !== 'string') ||
+    (value.driver_type !== undefined && typeof value.driver_type !== 'string')) {
+    return null;
+  }
+  return {
+    ...(value as DriverProfile),
+    id: value.id,
+    email: value.email,
+    name: value.name,
+  };
 }
 async function removeLegacySecrets() {
   await AsyncStorage.multiRemove([
@@ -88,20 +108,62 @@ export function getRegistrationCredential(): Promise<RegistrationCredential | nu
   });
 }
 
+async function commitDriverSession(
+  generation: number,
+  session: string,
+  expiresAt: number,
+  user: DriverLoginResponse['user'],
+): Promise<void> {
+  await removeLegacySecrets();
+  await save(SESSION_SERVICE, { session, expiresAt, user });
+  if (generation !== sessionGeneration) return;
+  await AsyncStorage.removeItem(LOGOUT_MARKER);
+  if (generation !== sessionGeneration) return;
+  useAuthStore.setState({
+    token: session,
+    sessionExpiresAt: expiresAt,
+    driverUser: user,
+    driverProfile: null,
+    refreshToken: null,
+    user: { id: user.id, email: user.email, displayName: user.name },
+  });
+}
+
 export function saveDriverSession(response: DriverLoginResponse): Promise<void> {
   const generation = sessionGeneration;
   return serialSession(async () => {
     const expiresAt = Date.now() + response.expires_in * 1000;
     if (!nonempty(response.session) || !isDriverUser(response.user) || response.user.mfa_required ||
       !Number.isFinite(expiresAt) || response.expires_in <= 0) throw new Error('invalid_session');
-    await removeLegacySecrets();
-    await save(SESSION_SERVICE, { session: response.session, expiresAt, user: response.user });
-    if (generation !== sessionGeneration) return;
-    await AsyncStorage.removeItem(LOGOUT_MARKER);
-    if (generation !== sessionGeneration) return;
-    useAuthStore.setState({ token: response.session, sessionExpiresAt: expiresAt,
-      driverUser: response.user, driverProfile: null, refreshToken: null,
-      user: { id: response.user.id, email: response.user.email, displayName: response.user.name } });
+    await commitDriverSession(generation, response.session, expiresAt, response.user);
+  });
+}
+/** Promotes the registration/verify token into the driver session so /driver/me works after restart. */
+export function savePendingDriverSession(params: {
+  token: string;
+  applicationId: string;
+  email: string;
+  name?: string;
+  expiresAt?: string;
+}): Promise<void> {
+  const generation = sessionGeneration;
+  return serialSession(async () => {
+    if (!nonempty(params.token) || !nonempty(params.email)) return;
+    const parsedExpiry = params.expiresAt ? Date.parse(params.expiresAt) : NaN;
+    const expiresAt = Number.isFinite(parsedExpiry) && parsedExpiry > Date.now()
+      ? parsedExpiry
+      : Date.now() + 12 * 60 * 60 * 1000;
+    const identity = nonempty(params.applicationId) ? params.applicationId : params.email;
+    const user: DriverLoginResponse['user'] = {
+      id: identity,
+      driver_id: identity,
+      email: params.email,
+      name: params.name ?? '',
+      actor_type: 'driver',
+      permissions: [],
+      mfa_required: false,
+    };
+    await commitDriverSession(generation, params.token, expiresAt, user);
   });
 }
 export function clearDriverSession(): Promise<void> {
@@ -139,9 +201,48 @@ export function restoreDriverSession(): Promise<boolean> {
       await resetGenericPassword({ service: SESSION_SERVICE });
       return false;
     }
+    const cachedProfile = toDriverProfile(value.profile);
     useAuthStore.setState({ token: value.session, sessionExpiresAt: value.expiresAt,
-      driverUser: value.user, driverProfile: null, refreshToken: null,
-      user: { id: value.user.id, email: value.user.email, displayName: value.user.name } });
+      driverUser: value.user, driverProfile: cachedProfile, refreshToken: null,
+      user: {
+        id: cachedProfile?.id ?? value.user.id,
+        email: cachedProfile?.email ?? value.user.email,
+        displayName: cachedProfile?.name.trim() ? cachedProfile.name : value.user.name,
+      } });
+    return true;
+  });
+}
+/** Updates memory and Keychain profile cache only when /driver/me returns changed fields. */
+export function syncDriverProfileCache(profile: DriverProfile): Promise<boolean> {
+  const generation = sessionGeneration;
+  return serialSession(async () => {
+    const normalized = toDriverProfile(profile);
+    if (!normalized) return false;
+    const state = useAuthStore.getState();
+    const memoryChanged = !isSameDriverProfile(state.driverProfile, normalized);
+    const value = await read(SESSION_SERVICE);
+    if (generation !== sessionGeneration || !record(value) || !nonempty(value.session) ||
+      typeof value.expiresAt !== 'number' || value.expiresAt <= Date.now() || !isDriverUser(value.user) ||
+      useAuthStore.getState().token !== value.session) {
+      return false;
+    }
+    const storedProfile = toDriverProfile(value.profile);
+    const storageChanged = !isSameDriverProfile(storedProfile, normalized);
+    if (!memoryChanged && !storageChanged) return false;
+    if (storageChanged) {
+      await save(SESSION_SERVICE, { session: value.session, expiresAt: value.expiresAt, user: value.user, profile: normalized });
+      if (generation !== sessionGeneration || useAuthStore.getState().token !== value.session) return false;
+    }
+    if (memoryChanged) {
+      useAuthStore.setState({
+        driverProfile: normalized,
+        user: {
+          id: normalized.id,
+          email: normalized.email,
+          displayName: normalized.name.trim() ? normalized.name : value.user.name,
+        },
+      });
+    }
     return true;
   });
 }

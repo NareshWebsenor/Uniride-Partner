@@ -82,8 +82,67 @@ export type DriverLoginResponse = {
   session: string; token_type: 'Bearer'; expires_in: number;
   user: { id: string; driver_id: string; email: string; name: string; actor_type: 'driver'; permissions: string[]; mfa_required: boolean };
 };
+export type DriverFileRef = { name: string; url: string };
+export type DriverLicence = {
+  number?: string | null;
+  expires_on?: string | null;
+  expiry_status?: string | null;
+  issue_date?: string | null;
+  authority?: string | null;
+  file?: DriverFileRef | null;
+};
+export type DriverProfileDocument = {
+  key: string;
+  label?: string | null;
+  number?: string | null;
+  issue_date?: string | null;
+  valid_until?: string | null;
+  authority?: string | null;
+  file?: DriverFileRef | null;
+  expiry_status?: string | null;
+};
+export type DriverVehicleInsurance = {
+  provider?: string | null;
+  expires_on?: string | null;
+  expiry_status?: string | null;
+};
+export type DriverProfileVehicle = {
+  vehicle_id?: string;
+  code?: string | null;
+  name?: string | null;
+  brand?: string | null;
+  model?: string | null;
+  category?: string | null;
+  registration_number?: string | null;
+  color?: string | null;
+  year?: number | null;
+  level?: string | null;
+  passenger_capacity?: number | null;
+  luggage_capacity?: number | null;
+  operational_status?: string | null;
+  image_url?: string | null;
+  insurance?: DriverVehicleInsurance | null;
+  next_service_date?: string | null;
+};
 export type DriverProfile = {
-  id: string; driver_id?: string; email: string; name: string; phone?: string | null; status?: string;
+  id: string; driver_id?: string; code?: string; email: string; name: string;
+  first_name?: string; last_name?: string; phone?: string | null;
+  date_of_birth?: string | null; gender?: string | null;
+  photo?: DriverFileRef | null;
+  status?: string; availability?: string; availability_changed_at?: string | null;
+  driver_type?: string; drive_mode?: string | null;
+  service_eligibility?: string[]; member_since?: string | null;
+  licence?: DriverLicence | null;
+  address?: Record<string, unknown> | null;
+  emergency_contact?: Record<string, unknown> | null;
+  bank_account?: Record<string, unknown> | null;
+  tax_id?: string | null;
+  documents?: DriverProfileDocument[];
+  vehicle?: DriverProfileVehicle | null;
+  other_vehicles?: DriverProfileVehicle[];
+  zones?: unknown[];
+  compensation?: Record<string, unknown> | null;
+  preferences?: { services?: string[]; driver_type?: string | null } | null;
 };
 export type RegistrationCredential = {
   token: string; applicationId: string; email: string; expiresAt?: string;

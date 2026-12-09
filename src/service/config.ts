@@ -31,6 +31,7 @@ export const ENDPOINTS = {
   },
   DRIVER: {
     ME: '/driver/me',
+    AVAILABILITY: '/driver/availability',
   },
   DRIVER_REGISTRATION: {
     EMAIL_CODE: '/driver-registration/email-code',

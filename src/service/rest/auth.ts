@@ -35,6 +35,7 @@ import {
   normalizeVehicle,
   normalizeVehicleOptions,
   invalid,
+  normalizeDriverProfile,
   preferredService,
   preferredDriverType,
 } from "./registrationResponse";
@@ -302,7 +303,8 @@ export async function saveRegistrationVehicle(
     { token, vehicle },
     AUTH_REQUEST,
   );
-  if (!record(result) || result.state !== "pending_review" || !text(result.id)) return invalid();
+  if (!record(result) || result.state !== "pending_review" || !text(result.id))
+    return invalid();
   logger.info("registration.vehicle_submitted", { scope: "registration" });
   return { id: result.id, state: result.state };
 }
@@ -334,32 +336,27 @@ export async function submitRegistration(
   if (result.fleet_required === false && result.state === "pending_review") {
     return { id: result.id, state: result.state, fleet_required: false };
   }
-  if (result.fleet_required === true && (result.state === "invited" || result.state === "changes_requested")) {
+  if (
+    result.fleet_required === true &&
+    (result.state === "invited" || result.state === "changes_requested")
+  ) {
     return { id: result.id, state: result.state, fleet_required: true };
   }
   return invalid();
 }
 
 export async function getDriverProfile(): Promise<DriverProfile> {
+  console.log("12345r");
+
   const result = await _makeAxiosGetRequest(
     ENDPOINTS.DRIVER.ME,
     {},
     { ...AUTH_REQUEST, authenticated: true },
   );
-  if (!record(result)) return invalid();
-  const source = record(result.user) ? result.user : result;
-  if (!text(source.id) || !text(source.email) || !str(source.name))
-    return invalid();
-  return {
-    id: source.id,
-    email: source.email,
-    name: source.name,
-    ...(text(source.driver_id) ? { driver_id: source.driver_id } : {}),
-    ...(source.phone === null || str(source.phone)
-      ? { phone: source.phone }
-      : {}),
-    ...(str(source.status) ? { status: source.status } : {}),
-  };
+  console.log("profile-->", result);
+
+  const profile = normalizeDriverProfile(result);
+  return profile ?? invalid();
 }
 
 export async function loginDriver(

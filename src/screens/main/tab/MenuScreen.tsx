@@ -11,8 +11,9 @@ import { fSize, hp, wp } from "@/utils/responsive.utils";
 import { logger } from "@/utils/logger";
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import type { TRootStack } from "@/interface/navigation.type";
+import { useAuthStore } from "@/store/authStore";
 import { useDriverOnboardingStore } from "@/store/driverOnboardingStore";
-import { hasMenuVehicle } from "@/utils/menuDocuments";
+import { formatServerVehicleTitle, hasMenuVehicle } from "@/utils/menuDocuments";
 import LogoutSheet from "../menu/LogoutSheet";
 import MenuProfileCard from "../menu/MenuProfileCard";
 import MenuPreferences from "../menu/MenuPreferences";
@@ -22,7 +23,14 @@ export default function MenuScreen() {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
   const navigation = useNavigation<NavigationProp<TRootStack>>();
+  const serverVehicle = useAuthStore((state) => state.driverProfile?.vehicle);
   const vehicle = useDriverOnboardingStore((state) => state.vehicle);
+  const hasVehicle = Boolean(serverVehicle) || hasMenuVehicle(vehicle);
+  const vehicleSubtitle = serverVehicle
+    ? formatServerVehicleTitle(serverVehicle) || t("menuDetails.vehicleNotAdded")
+    : hasMenuVehicle(vehicle)
+      ? `${vehicle.make} ${vehicle.model}`
+      : t("menuDetails.vehicleNotAdded");
   const [missingVehicle, setMissingVehicle] = useState(false);
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [pending, setPending] = useState<TranslationKey | null>(null);
@@ -48,13 +56,9 @@ export default function MenuScreen() {
           <MenuRow
             icon="car-outline"
             title={t("menu.vehicle")}
-            subtitle={
-              hasMenuVehicle(vehicle)
-                ? `${vehicle.make} ${vehicle.model}`
-                : t("menuDetails.vehicleNotAdded")
-            }
+            subtitle={vehicleSubtitle}
             onPress={() => {
-              if (hasMenuVehicle(vehicle))
+              if (hasVehicle)
                 navigation.navigate("VehicleDetailsScreen");
               else setMissingVehicle(true);
             }}

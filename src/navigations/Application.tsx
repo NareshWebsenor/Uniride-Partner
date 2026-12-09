@@ -1,10 +1,11 @@
-import { useRegistrationStore } from '@/store/registrationStore';
+import { clearRegistrationDraft, useRegistrationStore } from '@/store/registrationStore';
 import { hasPendingApplication, PENDING_ROUTES } from '@/utils/driverAccess';
 import React, { useCallback, useEffect, useMemo } from "react";
 import { AppState } from "react-native";
 import { useAuthStore } from "@/store/authStore";
-import { clearDriverSession } from "@/service/driverSession";
+import { clearDriverSession, syncDriverProfileCache } from "@/service/driverSession";
 import { getDriverProfile } from "@/service/rest/auth";
+import { useHomeRideStore } from "@/store/homeRideStore";
 import { logger } from "@/utils/logger";
 import DriverRegistrationScreen from "@/screens/driverOnboarding/DriverRegistrationScreen";
 import RegistrationStatusScreen from "@/screens/auth/RegistrationStatusScreen";
@@ -102,15 +103,30 @@ export default function Application({ onRouteChange }: ApplicationProps) {
     onRouteChange?.(activeRoute?.name);
   }, [onRouteChange]);
   useEffect(() => {
+    if (!token || !expiresAt || expiresAt <= Date.now()) return;
+    let active = true;
+    void getDriverProfile()
+      .then(async (profile) => {
+        if (!active || useAuthStore.getState().token !== token) return;
+        if (typeof syncDriverProfileCache === 'function') {
+          await syncDriverProfileCache(profile);
+        } else {
+          useAuthStore.getState().setDriverProfile(profile);
+        }
+        if (!active || useAuthStore.getState().token !== token) return;
+        if (profile.status === 'active') {
+          await clearRegistrationDraft();
+          useHomeRideStore.getState().syncAvailability(profile.availability);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [token, expiresAt]);
+  useEffect(() => {
     notifyProtectedRouteChange();
     if (!token || !expiresAt) return;
-    if (expiresAt > Date.now() && !useAuthStore.getState().driverProfile) {
-      void getDriverProfile()
-        .then((profile) => {
-          if (useAuthStore.getState().token === token) useAuthStore.getState().setDriverProfile(profile);
-        })
-        .catch(() => undefined);
-    }
     const expire = () => {
       if (expiresAt <= Date.now()) {
         void clearDriverSession().catch(() =>

@@ -6,6 +6,7 @@ import { clearRegistrationDraft, useRegistrationStore } from '@/store/registrati
 import {
   clearRegistrationCredential,
   getRegistrationCredential,
+  savePendingDriverSession,
   saveRegistrationCredential,
 } from '@/service/driverSession';
 import {
@@ -35,6 +36,7 @@ jest.mock('@/service/config', () => ({
 jest.mock('@/service/driverSession', () => ({
   getRegistrationCredential: jest.fn(),
   clearRegistrationCredential: jest.fn(),
+  savePendingDriverSession: jest.fn(),
   saveRegistrationCredential: jest.fn(),
 }));
 jest.mock('@/service/rest/auth', () => ({
@@ -226,6 +228,11 @@ test('company flow saves preferences, enforces Terms, and submits driver answers
     accept_terms: true,
   });
   expect(loadVehicleOptions).not.toHaveBeenCalled();
+  expect(savePendingDriverSession).toHaveBeenCalledWith(expect.objectContaining({
+    token: credential.token,
+    applicationId: credential.applicationId,
+    email: credential.email,
+  }));
   expect(clearRegistrationCredential).toHaveBeenCalledTimes(1);
   expect(useRegistrationStore.getState().draft?.status).toBe('pending_review');
   expect(mockNavigation.reset).toHaveBeenCalledWith({
@@ -474,6 +481,11 @@ test.each(['pending_review', 'activation_pending'] as const)(
     expect(mockNavigation.replace).toHaveBeenCalledWith(
       'MainStack',
     );
+    expect(savePendingDriverSession).toHaveBeenCalledWith(expect.objectContaining({
+      token: credential.token,
+      applicationId: credential.applicationId,
+      email: credential.email,
+    }));
     expect(clearRegistrationCredential).toHaveBeenCalledTimes(1);
     expect(submitRegistration).not.toHaveBeenCalled();
   },

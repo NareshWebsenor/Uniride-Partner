@@ -1,11 +1,16 @@
-import React from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Image, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Modal, Text } from "@/components/ui";
 import { useAppTranslation } from "@/hooks/useAppTranslation";
 import { useThemeColor } from "@/hooks/useThemeColor";
+import { useAuthStore } from "@/store/authStore";
 import { useDriverOnboardingStore } from "@/store/driverOnboardingStore";
-import { hasMenuVehicle } from "@/utils/menuDocuments";
+import {
+  formatServerVehicleTitle,
+  hasMenuVehicle,
+  resolveDriverAssetSource,
+} from "@/utils/menuDocuments";
 import { Ionicons } from "@/utils/fontIcon.utils";
 import { fSize, hp, wp } from "@/utils/responsive.utils";
 import MenuDetailLayout, { DetailCard } from "./MenuDetailLayout";
@@ -15,14 +20,107 @@ export default function VehicleDetailsScreen() {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
   const navigation = useNavigation();
+  const serverVehicle = useAuthStore((state) => state.driverProfile?.vehicle);
+  const token = useAuthStore((state) => state.token);
   const vehicle = useDriverOnboardingStore((state) => state.vehicle);
   const vehicleType = useDriverOnboardingStore((state) => state.vehicleType);
   const documents = useDriverOnboardingStore((state) => state.documents);
   const available = hasMenuVehicle(vehicle);
+  const vehicleImageSource = resolveDriverAssetSource(serverVehicle?.image_url, token);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [vehicleImageSource?.uri]);
+
+  const serverFields = serverVehicle
+    ? ([
+        ["brand", serverVehicle.brand],
+        ["model", serverVehicle.model],
+        ["category", serverVehicle.category],
+        ["year", serverVehicle.year != null ? String(serverVehicle.year) : null],
+        ["registrationNumber", serverVehicle.registration_number],
+        ["color", serverVehicle.color],
+        [
+          "passengerCapacity",
+          serverVehicle.passenger_capacity != null
+            ? String(serverVehicle.passenger_capacity)
+            : null,
+        ],
+        [
+          "luggageCapacity",
+          serverVehicle.luggage_capacity != null
+            ? String(serverVehicle.luggage_capacity)
+            : null,
+        ],
+        ["insuranceProvider", serverVehicle.insurance?.provider],
+      ] as const)
+    : [];
 
   return (
     <MenuDetailLayout title={t("menu.vehicle")} testID="vehicle-details-screen">
-      {available ? (
+      {serverVehicle ? (
+        <>
+          <DetailCard>
+            <View style={styles.identity}>
+              <View
+                style={[styles.icon, { backgroundColor: colors.surfaceRaised }]}
+              >
+                {vehicleImageSource && !imageFailed ? (
+                  <Image
+                    source={vehicleImageSource}
+                    resizeMode="cover"
+                    accessibilityLabel={formatServerVehicleTitle(serverVehicle)}
+                    style={styles.vehicleImage}
+                    onError={() => setImageFailed(true)}
+                  />
+                ) : (
+                  <Ionicons
+                    name={
+                      serverVehicle.category?.toLowerCase().includes("bike")
+                        ? "bicycle-outline"
+                        : "car-outline"
+                    }
+                    size={wp("6%")}
+                    color={colors.textPrimary}
+                  />
+                )}
+              </View>
+              <View style={styles.copy}>
+                <Text style={styles.vehicleName}>
+                  {formatServerVehicleTitle(serverVehicle) || t("menuDocuments.notProvided")}
+                </Text>
+                {serverVehicle.registration_number ? (
+                  <Text style={styles.value}>{serverVehicle.registration_number}</Text>
+                ) : null}
+                <Text style={[styles.caption, { color: colors.primary }]}>
+                  {[serverVehicle.code, t("menuDocuments.yourVehicle")]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              </View>
+            </View>
+          </DetailCard>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              {t("menuDocuments.vehicleInformation")}
+            </Text>
+            <DetailCard>
+              <View style={styles.grid}>
+                {serverFields.map(([key, value]) => (
+                  <View key={key} style={styles.field}>
+                    <Text tone="secondary" style={styles.caption}>
+                      {t(`menuDocuments.${key}`)}
+                    </Text>
+                    <Text style={styles.value}>
+                      {value || t("menuDocuments.notProvided")}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </DetailCard>
+          </View>
+        </>
+      ) : available ? (
         <>
           <DetailCard>
             <View style={styles.identity}>
@@ -111,7 +209,15 @@ const styles = StyleSheet.create({
     gap: wp("3%"),
     paddingVertical: hp("1%"),
   },
-  icon: { padding: wp("2.5%"), borderRadius: wp("2%") },
+  icon: {
+    width: wp("14%"),
+    height: wp("14%"),
+    borderRadius: wp("2%"),
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vehicleImage: { width: "100%", height: "100%" },
   copy: { flex: 1, gap: hp("0.7%") },
   vehicleName: { fontSize: fSize(1.9), fontWeight: "600" },
   value: { fontSize: fSize(1.6) },

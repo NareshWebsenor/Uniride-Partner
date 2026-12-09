@@ -7,6 +7,7 @@ import { useRetryCountdown } from '@/hooks/useRetryCountdown';
 import {
   clearRegistrationCredential,
   getRegistrationCredential,
+  savePendingDriverSession,
   saveRegistrationCredential,
 } from '@/service/driverSession';
 import {
@@ -151,8 +152,19 @@ export function useDriverRegistration() {
   };
 
   const finishRegistration = async (id: string, email: string) => {
+    const summary = form && draft ? registrationSummary(form, draft, options) : undefined;
+    const activeCred = credentialRef.current ?? credential;
+    if (activeCred?.token && typeof savePendingDriverSession === 'function') {
+      await savePendingDriverSession({
+        token: activeCred.token,
+        applicationId: id || activeCred.applicationId,
+        email: email || activeCred.email,
+        name: summary?.name,
+        expiresAt: activeCred.expiresAt,
+      });
+    }
     // Persist the terminal state before deleting the consumed invitation.
-    await saveRegistrationStatus(id, email, 'pending_review', form && draft ? registrationSummary(form, draft, options) : undefined);
+    await saveRegistrationStatus(id, email, 'pending_review', summary);
     await clearRegistrationCredential();
     if (active.current) navigation.reset({
       index: 0,
@@ -183,6 +195,14 @@ export function useDriverRegistration() {
         response.state === 'pending_review' ||
         response.state === 'activation_pending'
       ) {
+        if (typeof savePendingDriverSession === 'function') {
+          await savePendingDriverSession({
+            token: saved.token,
+            applicationId: response.application_id || saved.applicationId,
+            email: response.email || saved.email,
+            expiresAt: response.expires_at ?? saved.expiresAt,
+          });
+        }
         await saveRegistrationStatus(
           response.application_id,
           response.email,

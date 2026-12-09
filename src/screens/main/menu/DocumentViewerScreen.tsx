@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Image, Linking, StyleSheet, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Alert, Button, Text } from "@/components/ui";
@@ -6,8 +6,13 @@ import { useAppTranslation } from "@/hooks/useAppTranslation";
 import { useThemeColor } from "@/hooks/useThemeColor";
 import type { LocalUpload } from "@/interface/driverOnboarding.type";
 import type { TRootStack } from "@/interface/navigation.type";
+import { useAuthStore } from "@/store/authStore";
 import { useDriverOnboardingStore } from "@/store/driverOnboardingStore";
-import { documentEditRoutes } from "@/utils/menuDocuments";
+import {
+  documentEditRoutes,
+  findServerDocument,
+  resolveDriverAssetSource,
+} from "@/utils/menuDocuments";
 import { Ionicons } from "@/utils/fontIcon.utils";
 import { logger } from "@/utils/logger";
 import { fSize, hp, wp } from "@/utils/responsive.utils";
@@ -76,20 +81,89 @@ export default function DocumentViewerScreen({
   navigation,
 }: NativeStackScreenProps<TRootStack, "DocumentViewerScreen">) {
   const { t } = useAppTranslation();
-  const { kind } = route.params;
+  const colors = useThemeColor();
+  const { kind, documentKey } = route.params;
+  const driverProfile = useAuthStore((state) => state.driverProfile);
+  const token = useAuthStore((state) => state.token);
   const document = useDriverOnboardingStore((state) => state.documents[kind]);
+  const serverDoc = findServerDocument(driverProfile, kind, documentKey);
+  const serverSource = resolveDriverAssetSource(serverDoc?.file?.url, token);
+  const [serverImageFailed, setServerImageFailed] = useState(false);
+  useEffect(() => {
+    setServerImageFailed(false);
+  }, [serverSource?.uri]);
+  const title = serverDoc
+    ? serverDoc.key === "license"
+      ? t("menuDocuments.license")
+      : serverDoc.label || serverDoc.key
+    : t(`menuDocuments.${kind}`);
+  const isPdf = Boolean(serverDoc?.file?.name.toLowerCase().endsWith(".pdf"));
+
   return (
     <MenuDetailLayout
-      title={t(`menuDocuments.${kind}`)}
+      title={title}
       testID="document-viewer-screen"
       footer={
-        <Button
-          title={t("menuDocuments.update")}
-          onPress={() => navigation.navigate(documentEditRoutes[kind])}
-        />
+        serverDoc ? undefined : (
+          <Button
+            title={t("menuDocuments.update")}
+            onPress={() => navigation.navigate(documentEditRoutes[kind])}
+          />
+        )
       }
     >
-      {document.front || document.back ? (
+      {serverDoc ? (
+        <>
+          <DetailCard>
+            <View style={styles.metaList}>
+              {serverDoc.number ? (
+                <Text style={styles.note}>
+                  {`${t("menuDocuments.documentNumber")}: ${serverDoc.number}`}
+                </Text>
+              ) : null}
+              {serverDoc.issueDate ? (
+                <Text style={styles.note} tone="secondary">
+                  {`${t("menuDocuments.issueDate")}: ${serverDoc.issueDate}`}
+                </Text>
+              ) : null}
+              {serverDoc.validUntil ? (
+                <Text style={styles.note} tone="secondary">
+                  {t("menuDocuments.validUntil", { date: serverDoc.validUntil })}
+                </Text>
+              ) : null}
+              {serverDoc.authority ? (
+                <Text style={styles.note} tone="secondary">
+                  {`${t("menuDocuments.authority")}: ${serverDoc.authority}`}
+                </Text>
+              ) : null}
+            </View>
+          </DetailCard>
+          {serverSource && !isPdf && !serverImageFailed ? (
+            <DetailCard>
+              <Image
+                source={serverSource}
+                resizeMode="contain"
+                accessibilityLabel={title}
+                style={[styles.image, { backgroundColor: colors.surfaceRaised }]}
+                onError={() => setServerImageFailed(true)}
+              />
+            </DetailCard>
+          ) : serverDoc.file ? (
+            <DetailCard>
+              <View style={styles.file}>
+                <Ionicons
+                  name="document-text-outline"
+                  size={wp("10%")}
+                  color={colors.textSecondary}
+                />
+                <Text style={styles.filename}>{serverDoc.file.name}</Text>
+              </View>
+            </DetailCard>
+          ) : (
+            <Text>{t("menuDocuments.notUploaded")}</Text>
+          )}
+        </>
+      ) : document.front || document.back ? (
         <>
           {document.front ? (
             <FilePreview
@@ -130,5 +204,6 @@ const styles = StyleSheet.create({
   },
   file: { alignItems: "center", paddingVertical: hp("3%"), gap: hp("1%") },
   filename: { fontSize: fSize(1.5), textAlign: "center" },
+  metaList: { gap: hp("0.6%"), paddingVertical: hp("0.4%") },
   note: { fontSize: fSize(1.4) },
 });

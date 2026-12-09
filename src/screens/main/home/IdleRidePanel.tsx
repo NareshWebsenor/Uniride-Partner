@@ -5,6 +5,7 @@ import { Button, Text, useToast } from '@/components/ui';
 import { useThemeColor } from '@/hooks/useThemeColor';
 import { useAppTranslation } from '@/hooks/useAppTranslation';
 import { useHomeRideStore } from '@/store/homeRideStore';
+import { driverErrorMessage } from '@/utils/driverApiError';
 import { Ionicons } from '@/utils/fontIcon.utils';
 import { fSize, hp, wp } from '@/utils/responsive.utils';
 
@@ -12,8 +13,8 @@ export default function IdleRidePanel({ online }: { online: boolean }) {
   const colors = useThemeColor();
   const toast = useToast();
   const { t } = useAppTranslation();
-  const goOnline = useHomeRideStore(s => s.goOnline);
-  const goOffline = useHomeRideStore(s => s.goOffline);
+  const pending = useHomeRideStore(s => s.availabilityPending);
+  const setAvailability = useHomeRideStore(s => s.setAvailability);
   const stats = [
     { icon: 'wallet-outline', value: '$120', label: t('homeRide.earned') },
     { icon: 'car-outline', value: '5', label: t('homeRide.trips') },
@@ -40,10 +41,19 @@ export default function IdleRidePanel({ online }: { online: boolean }) {
       </View>
       <Button
         title={t(online ? 'homeRide.goOffline' : 'homeRide.goOnline')}
-        onPress={() => {
-          if (online) { goOffline(); return; }
-          if (!canDriverGoOnline()) { toast.show({ key: 'homeRide.accountNotVerified' }, 'warning'); return; }
-          goOnline();
+        loading={pending}
+        disabled={pending}
+        onPress={async () => {
+          if (pending) return;
+          if (!online && !canDriverGoOnline()) {
+            toast.show({ key: 'homeRide.accountNotVerified' }, 'warning');
+            return;
+          }
+          try {
+            await setAvailability(online ? 'offline' : 'available');
+          } catch (error) {
+            toast.show(driverErrorMessage(error), 'error');
+          }
         }}
         style={{ backgroundColor: online ? colors.textSecondary : colors.driverAvailable }}
         textStyle={{ color: colors.onDriverAvailable }}

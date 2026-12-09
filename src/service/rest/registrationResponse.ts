@@ -1,4 +1,21 @@
-import type { Answer, ApplicationState, RegistrationField, RegistrationForm, Vehicle, VehicleOptions, VehicleField, VehicleDocument, VehicleDocumentPart, PreferredService, PreferredDriverType } from '@/interface/driverRegistration.type';
+import type {
+  Answer,
+  ApplicationState,
+  DriverFileRef,
+  DriverLicence,
+  DriverProfile,
+  DriverProfileDocument,
+  DriverProfileVehicle,
+  PreferredDriverType,
+  PreferredService,
+  RegistrationField,
+  RegistrationForm,
+  Vehicle,
+  VehicleDocument,
+  VehicleDocumentPart,
+  VehicleField,
+  VehicleOptions,
+} from '@/interface/driverRegistration.type';
 import { DriverApiError } from './driverClient';
 
 export const record = (v: unknown): v is Record<string, unknown> =>
@@ -231,6 +248,132 @@ export function normalizeVehicleOptions(v: unknown): VehicleOptions | null {
     amenities.push({ amenity_id: item.amenity_id, name: item.name, icon_url: str(item.icon_url) ? item.icon_url : null });
   }
   return { types, brands, models, categories, amenities, form: v.form };
+}
+
+function normalizeFileRef(v: unknown): DriverFileRef | null | undefined {
+  if (v === null) return null;
+  if (!record(v) || !str(v.name) || !text(v.url)) return undefined;
+  return { name: v.name, url: v.url };
+}
+function normalizeLicence(v: unknown): DriverLicence | null | undefined {
+  if (v === null) return null;
+  if (!record(v)) return undefined;
+  const file = normalizeFileRef(v.file);
+  return {
+    ...(nullableText(v.number) ? { number: v.number as string | null } : {}),
+    ...(nullableText(v.expires_on) ? { expires_on: v.expires_on as string | null } : {}),
+    ...(nullableText(v.expiry_status) ? { expiry_status: v.expiry_status as string | null } : {}),
+    ...(nullableText(v.issue_date) ? { issue_date: v.issue_date as string | null } : {}),
+    ...(nullableText(v.authority) ? { authority: v.authority as string | null } : {}),
+    ...(file !== undefined ? { file } : {}),
+  };
+}
+function normalizeProfileDocument(v: unknown): DriverProfileDocument | null {
+  if (!record(v) || !text(v.key)) return null;
+  const file = normalizeFileRef(v.file);
+  return {
+    key: v.key,
+    ...(nullableText(v.label) ? { label: v.label as string | null } : {}),
+    ...(nullableText(v.number) ? { number: v.number as string | null } : {}),
+    ...(nullableText(v.issue_date) ? { issue_date: v.issue_date as string | null } : {}),
+    ...(nullableText(v.valid_until) ? { valid_until: v.valid_until as string | null } : {}),
+    ...(nullableText(v.authority) ? { authority: v.authority as string | null } : {}),
+    ...(nullableText(v.expiry_status) ? { expiry_status: v.expiry_status as string | null } : {}),
+    ...(file !== undefined ? { file } : {}),
+  };
+}
+function normalizeProfileVehicle(v: unknown): DriverProfileVehicle | null | undefined {
+  if (v === null) return null;
+  if (!record(v)) return undefined;
+  const ins = v.insurance === null
+    ? null
+    : record(v.insurance)
+      ? {
+          ...(nullableText(v.insurance.provider) ? { provider: v.insurance.provider as string | null } : {}),
+          ...(nullableText(v.insurance.expires_on) ? { expires_on: v.insurance.expires_on as string | null } : {}),
+          ...(nullableText(v.insurance.expiry_status) ? { expiry_status: v.insurance.expiry_status as string | null } : {}),
+        }
+      : undefined;
+  return {
+    ...(text(v.vehicle_id) ? { vehicle_id: v.vehicle_id } : {}),
+    ...(nullableText(v.code) ? { code: v.code as string | null } : {}),
+    ...(nullableText(v.name) ? { name: v.name as string | null } : {}),
+    ...(nullableText(v.brand) ? { brand: v.brand as string | null } : {}),
+    ...(nullableText(v.model) ? { model: v.model as string | null } : {}),
+    ...(nullableText(v.category) ? { category: v.category as string | null } : {}),
+    ...(nullableText(v.registration_number) ? { registration_number: v.registration_number as string | null } : {}),
+    ...(nullableText(v.color) ? { color: v.color as string | null } : {}),
+    ...(v.year === null || number(v.year) ? { year: v.year as number | null } : {}),
+    ...(nullableText(v.level) ? { level: v.level as string | null } : {}),
+    ...(v.passenger_capacity === null || number(v.passenger_capacity) ? { passenger_capacity: v.passenger_capacity as number | null } : {}),
+    ...(v.luggage_capacity === null || number(v.luggage_capacity) ? { luggage_capacity: v.luggage_capacity as number | null } : {}),
+    ...(nullableText(v.operational_status) ? { operational_status: v.operational_status as string | null } : {}),
+    ...(nullableText(v.image_url) ? { image_url: v.image_url as string | null } : {}),
+    ...(ins !== undefined ? { insurance: ins } : {}),
+    ...(nullableText(v.next_service_date) ? { next_service_date: v.next_service_date as string | null } : {}),
+  };
+}
+export function normalizeDriverProfile(result: unknown): DriverProfile | null {
+  if (!record(result)) return null;
+  const source = record(result.user) ? result.user : result;
+  const id = text(source.id) ? source.id : text(source.driver_id) ? source.driver_id : "";
+  const firstName = str(source.first_name) ? source.first_name.trim() : "";
+  const lastName = str(source.last_name) ? source.last_name.trim() : "";
+  const combinedName = [firstName, lastName].filter(Boolean).join(" ");
+  const hasName = str(source.name) || str(source.first_name) || str(source.last_name);
+  if (!id || !text(source.email) || !hasName) return null;
+  const photo = normalizeFileRef(source.photo);
+  const licence = normalizeLicence(source.licence);
+  const vehicle = normalizeProfileVehicle(source.vehicle);
+  const documents = Array.isArray(source.documents)
+    ? source.documents.map(normalizeProfileDocument).filter((doc): doc is DriverProfileDocument => doc !== null)
+    : undefined;
+  const otherVehicles = Array.isArray(source.other_vehicles)
+    ? source.other_vehicles.map(normalizeProfileVehicle).filter((item): item is DriverProfileVehicle => item != null)
+    : undefined;
+  const preferences = source.preferences === null
+    ? null
+    : record(source.preferences)
+      ? {
+          ...(Array.isArray(source.preferences.services)
+            ? { services: source.preferences.services.filter(str) }
+            : {}),
+          ...(nullableText(source.preferences.driver_type)
+            ? { driver_type: source.preferences.driver_type as string | null }
+            : {}),
+        }
+      : undefined;
+  return {
+    id,
+    email: source.email,
+    name: str(source.name) ? source.name : combinedName,
+    ...(text(source.driver_id) ? { driver_id: source.driver_id } : {}),
+    ...(text(source.code) ? { code: source.code } : {}),
+    ...(str(source.first_name) ? { first_name: source.first_name } : {}),
+    ...(str(source.last_name) ? { last_name: source.last_name } : {}),
+    ...(source.phone === null || str(source.phone) ? { phone: source.phone } : {}),
+    ...(nullableText(source.date_of_birth) ? { date_of_birth: source.date_of_birth as string | null } : {}),
+    ...(nullableText(source.gender) ? { gender: source.gender as string | null } : {}),
+    ...(photo !== undefined ? { photo } : {}),
+    ...(str(source.status) ? { status: source.status } : {}),
+    ...(str(source.availability) ? { availability: source.availability } : {}),
+    ...(nullableText(source.availability_changed_at) ? { availability_changed_at: source.availability_changed_at as string | null } : {}),
+    ...(str(source.driver_type) ? { driver_type: source.driver_type } : {}),
+    ...(nullableText(source.drive_mode) ? { drive_mode: source.drive_mode as string | null } : {}),
+    ...(Array.isArray(source.service_eligibility) ? { service_eligibility: source.service_eligibility.filter(str) } : {}),
+    ...(nullableText(source.member_since) ? { member_since: source.member_since as string | null } : {}),
+    ...(licence !== undefined ? { licence } : {}),
+    ...(source.address === null || record(source.address) ? { address: source.address as Record<string, unknown> | null } : {}),
+    ...(source.emergency_contact === null || record(source.emergency_contact) ? { emergency_contact: source.emergency_contact as Record<string, unknown> | null } : {}),
+    ...(source.bank_account === null || record(source.bank_account) ? { bank_account: source.bank_account as Record<string, unknown> | null } : {}),
+    ...(nullableText(source.tax_id) ? { tax_id: source.tax_id as string | null } : {}),
+    ...(documents !== undefined ? { documents } : {}),
+    ...(vehicle !== undefined ? { vehicle } : {}),
+    ...(otherVehicles !== undefined ? { other_vehicles: otherVehicles } : {}),
+    ...(Array.isArray(source.zones) ? { zones: source.zones } : {}),
+    ...(source.compensation === null || record(source.compensation) ? { compensation: source.compensation as Record<string, unknown> | null } : {}),
+    ...(preferences !== undefined ? { preferences } : {}),
+  };
 }
 
 export function invalid(): never {

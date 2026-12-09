@@ -17,6 +17,7 @@ import {
   clearRegistrationCredential,
   getRegistrationCredential,
   saveDriverSession,
+  savePendingDriverSession,
   saveRegistrationCredential,
 } from "@/service/driverSession";
 import {
@@ -63,7 +64,24 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
   const phoneResend = useRetryCountdown(phoneResendAt);
   const cooldown = useRetryCountdown(lockedUntil);
 
-  const openStatus = async (state: ApplicationState, applicationId: string, applicationEmail: string) => {
+  const openStatus = async (
+    state: ApplicationState,
+    applicationId: string,
+    applicationEmail: string,
+    sessionCredential?: RegistrationCredential,
+  ) => {
+    if (
+      (state === "pending_review" || state === "activation_pending") &&
+      sessionCredential?.token &&
+      typeof savePendingDriverSession === "function"
+    ) {
+      await savePendingDriverSession({
+        token: sessionCredential.token,
+        applicationId: applicationId || sessionCredential.applicationId,
+        email: applicationEmail || sessionCredential.email,
+        expiresAt: sessionCredential.expiresAt,
+      });
+    }
     await clearRegistrationCredential();
     verifiedCredential.current = null;
     if (state === "active") {
@@ -85,7 +103,10 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
     const form = await loadRegistrationForm(credential.token);
     if (!mounted.current) return;
     if (form.state !== "invited" && form.state !== "changes_requested") {
-      await openStatus(form.state, form.application_id, form.email);
+      await openStatus(form.state, form.application_id, form.email, {
+        ...credential,
+        ...(form.expires_at ? { expiresAt: form.expires_at } : {}),
+      });
       return;
     }
     const refreshed: RegistrationCredential = {

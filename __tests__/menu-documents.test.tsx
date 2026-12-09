@@ -1,9 +1,11 @@
+import { useAuthStore } from '@/store/authStore';
 import { useRegistrationStore } from '@/store/registrationStore';
 import React from "react";
 import Renderer, { act } from "react-test-renderer";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import i18n from "@/localizations";
 import { Button, Modal } from "@/components/ui";
+import DocumentViewerScreen from "@/screens/main/menu/DocumentViewerScreen";
 import MyDocumentsScreen from "@/screens/main/menu/MyDocumentsScreen";
 import VehicleDetailsScreen from "@/screens/main/menu/VehicleDetailsScreen";
 import { useDriverOnboardingStore as store } from "@/store/driverOnboardingStore";
@@ -43,6 +45,7 @@ function upload(kind: DocumentKind) {
 let tree: Renderer.ReactTestRenderer | undefined;
 beforeEach(async () => {
   jest.clearAllMocks();
+  useAuthStore.getState().resetUser();
   useRegistrationStore.setState({ draft: null });
   store.getState().start("Test");
   await i18n.changeLanguage("en");
@@ -189,4 +192,91 @@ test('submitted registration documents display Pending using actual field labels
   expect(rendered).toContain('Government ID upload');
   expect(rendered).toContain('Pending');
   expect(rendered).not.toContain('Verified');
+});
+
+test('server /driver/me documents and vehicle populate MyDocuments, VehicleDetails, and DocumentViewer', async () => {
+  useAuthStore.setState({
+    token: 'driver-token',
+    sessionExpiresAt: Date.now() + 60_000,
+    driverProfile: {
+      id: '01a25944-0d75-7790-a451-be68908ab90d',
+      driver_id: '01a25944-0d75-7790-a451-be68908ab90d',
+      code: 'DRV00009',
+      email: 'naresh@gmail.com',
+      name: 'Naresh Di Gaddi',
+      status: 'active',
+      licence: {
+        number: '123456',
+        expires_on: '2027-01-31',
+        expiry_status: 'valid',
+        issue_date: '2026-04-13',
+        authority: 'test',
+        file: { name: 'lic.jpg', url: '/v1/driver/files/lic.jpg' },
+      },
+      documents: [{
+        key: 'government_id',
+        label: 'Government ID',
+        number: '9988776655',
+        issue_date: '2026-08-17',
+        valid_until: '2027-03-31',
+        authority: '123456789',
+        file: { name: 'gov.jpg', url: '/v1/driver/files/gov.jpg' },
+        expiry_status: 'valid',
+      }],
+      vehicle: {
+        vehicle_id: 'veh-1',
+        code: 'VEH00040',
+        name: 'Chevrolet Silverado Coach',
+        brand: 'Chevrolet',
+        model: 'Silverado Coach',
+        category: 'Bike',
+        registration_number: '123456789',
+        color: 'white',
+        year: 2020,
+        passenger_capacity: 35,
+        luggage_capacity: 35,
+        operational_status: 'available',
+        image_url: '/v1/driver/vehicle/image',
+        insurance: { provider: null, expires_on: null, expiry_status: null },
+      },
+    },
+  });
+
+  const docsScreen = await mount(<MyDocumentsScreen />);
+  const docsJson = JSON.stringify(docsScreen.toJSON());
+  expect(docsJson).toContain('123456');
+  expect(docsJson).toContain('Government ID');
+  expect(docsJson).toContain('9988776655');
+  expect(docsJson).toContain(i18n.t('menuDocuments.valid'));
+  await act(async () =>
+    docsScreen.root
+      .findAllByType(Button)
+      .find((node) => node.props.testID === 'view-server-government_id')!
+      .props.onPress(),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith('DocumentViewerScreen', {
+    kind: 'government',
+    documentKey: 'government_id',
+  });
+  await act(async () => tree?.unmount());
+  tree = undefined;
+
+  const vehicleScreen = await mount(<VehicleDetailsScreen />);
+  const vehicleJson = JSON.stringify(vehicleScreen.toJSON());
+  expect(vehicleJson).toContain('Chevrolet Silverado Coach');
+  expect(vehicleJson).toContain('123456789');
+  expect(vehicleJson).toContain('VEH00040');
+  await act(async () => tree?.unmount());
+  tree = undefined;
+
+  const viewerScreen = await mount(
+    <DocumentViewerScreen
+      route={{ key: 'doc', name: 'DocumentViewerScreen', params: { kind: 'government', documentKey: 'government_id' } } as never}
+      navigation={{ navigate: mockNavigate, goBack: mockGoBack } as never}
+    />,
+  );
+  const viewerJson = JSON.stringify(viewerScreen.toJSON());
+  expect(viewerJson).toContain('Government ID');
+  expect(viewerJson).toContain('9988776655');
+  expect(viewerJson).toContain('/v1/driver/files/gov.jpg');
 });

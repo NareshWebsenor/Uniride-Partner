@@ -1,5 +1,16 @@
 import { useAuthStore } from '@/store/authStore';
 import { createDemoOffer, useHomeRideStore } from '@/store/homeRideStore';
+import { updateDriverAvailability } from '@/service/rest/driverAvailability';
+
+jest.mock('@/service/rest/driverAvailability', () => ({
+  updateDriverAvailability: jest.fn(),
+}));
+jest.mock('@/service/driverSession', () => ({
+  syncDriverProfileCache: jest.fn(async (profile) => {
+    require('@/store/authStore').useAuthStore.getState().setDriverProfile(profile);
+    return true;
+  }),
+}));
 
 const store = () => useHomeRideStore.getState();
 const advanceTo = (time: number) => {
@@ -17,6 +28,7 @@ const arrive = () => {
 };
 
 beforeEach(() => {
+  jest.clearAllMocks();
   useAuthStore.setState({ token: 'test-session', sessionExpiresAt: 9999999999999,
     driverProfile: { id: 'driver', name: 'Test', email: 'test@example.invalid', status: 'active' } });
   jest.useFakeTimers();
@@ -177,4 +189,38 @@ test('missing/expired session blocks even an active profile; loss of approval re
   expect(store().ride.status).toBe('online');
   useAuthStore.setState({ driverProfile: null });
   expect(store().ride.status).toBe('offline');
+});
+
+test('setAvailability calls /driver/availability, prevents duplicate calls, and syncs profile + ride state', async () => {
+  let resolveOnline!: (v: { driver_id: string; availability: 'available' }) => void;
+  jest.mocked(updateDriverAvailability)
+    .mockImplementationOnce(() => new Promise(resolve => { resolveOnline = resolve; }))
+    .mockResolvedValueOnce({ driver_id: 'driver', availability: 'offline' });
+
+  const first = store().setAvailability('available');
+  expect(store().availabilityPending).toBe(true);
+  await store().setAvailability('available');
+  expect(updateDriverAvailability).toHaveBeenCalledTimes(1);
+
+  resolveOnline({ driver_id: 'driver', availability: 'available' });
+  await first;
+  expect(store().availabilityPending).toBe(false);
+  expect(store().ride.status).toBe('online');
+  expect(useAuthStore.getState().driverProfile?.availability).toBe('available');
+
+  await store().setAvailability('offline');
+  expect(store().ride.status).toBe('offline');
+  expect(useAuthStore.getState().driverProfile?.availability).toBe('offline');
+});
+
+test('setAvailability failure keeps offline state and syncAvailability mirrors /driver/me', async () => {
+  jest.mocked(updateDriverAvailability).mockRejectedValueOnce(new Error('network'));
+  await expect(store().setAvailability('available')).rejects.toThrow('network');
+  expect(store().availabilityPending).toBe(false);
+  expect(store().ride.status).toBe('offline');
+
+  store().syncAvailability('available');
+  expect(store().ride).toEqual({ status: 'online', demoDueAt: null });
+  store().syncAvailability('on_break');
+  expect(store().ride).toEqual({ status: 'offline' });
 });

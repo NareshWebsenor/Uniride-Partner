@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACCESSIBLE, getGenericPassword, resetGenericPassword, setGenericPassword } from 'react-native-keychain';
-import { saveDriverSession, restoreDriverSession, getDriverSessionToken, clearDriverSession,
+import { saveDriverSession, savePendingDriverSession, restoreDriverSession, getDriverSessionToken, clearDriverSession,
+  syncDriverProfileCache,
   saveRegistrationCredential, getRegistrationCredential, clearRegistrationCredential } from '@/service/driverSession';
 import { useAuthStore } from '@/store/authStore';
 import { readStartupDestination } from '@/service/startup';
@@ -118,4 +119,42 @@ it('still deletes native session when logout metadata cannot be written', async 
   await clearDriverSession();
   expect(mockVault.size).toBe(0);
   expect(await restoreDriverSession()).toBe(false);
+});
+it('caches driverProfile across restarts and only updates when fields change', async () => {
+  await saveDriverSession(response);
+  const pendingProfile = {
+    id: 'user', driver_id: 'driver', email: 'driver@example.com',
+    name: 'Driver', phone: '+911234567890', status: 'pending',
+  };
+  await expect(syncDriverProfileCache(pendingProfile)).resolves.toBe(true);
+  const firstRef = useAuthStore.getState().driverProfile;
+  expect(firstRef).toEqual(pendingProfile);
+
+  jest.mocked(setGenericPassword).mockClear();
+  await expect(syncDriverProfileCache({ ...pendingProfile })).resolves.toBe(false);
+  expect(useAuthStore.getState().driverProfile).toBe(firstRef);
+  expect(setGenericPassword).not.toHaveBeenCalled();
+
+  useAuthStore.getState().resetUser();
+  await expect(restoreDriverSession()).resolves.toBe(true);
+  expect(useAuthStore.getState().driverProfile).toEqual(pendingProfile);
+
+  const activeProfile = { ...pendingProfile, status: 'active' };
+  await expect(syncDriverProfileCache(activeProfile)).resolves.toBe(true);
+  expect(useAuthStore.getState().driverProfile).toEqual(activeProfile);
+  expect(setGenericPassword).toHaveBeenCalledTimes(1);
+});
+it('promotes registration/verify token into driver session for /driver/me after restart', async () => {
+  await savePendingDriverSession({
+    token: 'signup-verify-token',
+    applicationId: 'app-1',
+    email: 'naresh@gmail.com',
+    name: 'Naresh Di Gaddi',
+    expiresAt: '2099-01-01T00:00:00Z',
+  });
+  expect(await getDriverSessionToken()).toBe('signup-verify-token');
+  useAuthStore.getState().resetUser();
+  expect(await restoreDriverSession()).toBe(true);
+  expect(await getDriverSessionToken()).toBe('signup-verify-token');
+  expect(useAuthStore.getState().driverUser?.email).toBe('naresh@gmail.com');
 });
