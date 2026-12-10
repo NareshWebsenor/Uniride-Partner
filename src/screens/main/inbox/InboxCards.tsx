@@ -43,7 +43,9 @@ export function ConversationCard({
     >
       <Card style={s.card}>
         <View style={s.between}>
-          <Text style={[s.name, s.flex]}>{t(conversation.nameKey)}</Text>
+          <Text style={[s.name, s.flex]}>
+            {conversation.displayName || t(conversation.nameKey)}
+          </Text>
           <Text tone="secondary" style={s.small}>
             {copy.age(conversation)}
           </Text>

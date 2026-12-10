@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, Linking, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { SVG } from "@/assets";
@@ -53,20 +53,30 @@ export default function ChatScreen({ route, navigation }: Props) {
         />
         <View style={[s.flex, s.gap]}>
           <Text accessibilityRole="header" style={styles.name}>
-            {conversation ? t(conversation.nameKey) : t("inbox.missingTitle")}
+            {conversation
+              ? conversation.displayName || t(conversation.nameKey)
+              : t("inbox.missingTitle")}
           </Text>
           {conversation && (
             <Text tone="secondary" style={s.caption}>
-              {t("inbox.passenger")}
+              {conversation.bookingReference
+                ? `${t("inbox.passenger")} · ${conversation.bookingReference}`
+                : t("inbox.passenger")}
             </Text>
           )}
         </View>
-        {conversation && (
+        {conversation && (!conversation.bookingId || conversation.phone) && (
           <Button
             testID="chat-call"
             title={t("inbox.call")}
             variant="secondary"
-            onPress={() => showPreview("call")}
+            onPress={() => {
+              if (conversation.phone) {
+                void Linking.openURL(`tel:${conversation.phone}`);
+              } else {
+                showPreview("call");
+              }
+            }}
             style={{ backgroundColor: colors.tabActiveBackground }}
             textStyle={[s.body, { color: colors.primary }]}
           />
@@ -77,7 +87,15 @@ export default function ChatScreen({ route, navigation }: Props) {
           <ConversationContent
             key={conversation.id}
             conversation={conversation}
-            onTrip={() => showPreview("viewTrip")}
+            onTrip={() => {
+              if (conversation.bookingId) {
+                navigation.navigate("TripDetailsScreen", {
+                  tripId: conversation.bookingId,
+                });
+              } else {
+                showPreview("viewTrip");
+              }
+            }}
           />
         </KeyboardAvoidingView>
       ) : (

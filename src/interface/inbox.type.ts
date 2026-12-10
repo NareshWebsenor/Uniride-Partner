@@ -22,6 +22,10 @@ export interface DemoMessage {
 export interface DemoConversation {
   id: string;
   nameKey: "inbox.priya" | "inbox.amit" | "inbox.neha";
+  displayName?: string;
+  bookingId?: string;
+  bookingReference?: string;
+  phone?: string | null;
   kind: "onDemand" | "scheduled";
   schedule: "now" | "today" | "tomorrow";
   pickupTime: ChatTime;

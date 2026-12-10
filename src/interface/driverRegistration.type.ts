@@ -124,6 +124,14 @@ export type DriverProfileVehicle = {
   insurance?: DriverVehicleInsurance | null;
   next_service_date?: string | null;
 };
+export type DriverAddress = {
+  line1: string;
+  line2?: string | null;
+  city: string;
+  region?: string | null;
+  postcode?: string | null;
+  country: string;
+};
 export type DriverProfile = {
   id: string; driver_id?: string; code?: string; email: string; name: string;
   first_name?: string; last_name?: string; phone?: string | null;
@@ -133,8 +141,8 @@ export type DriverProfile = {
   driver_type?: string; drive_mode?: string | null;
   service_eligibility?: string[]; member_since?: string | null;
   licence?: DriverLicence | null;
-  address?: Record<string, unknown> | null;
-  emergency_contact?: Record<string, unknown> | null;
+  address?: DriverAddress | null;
+  emergency_contact?: string | Record<string, unknown> | null;
   bank_account?: Record<string, unknown> | null;
   tax_id?: string | null;
   documents?: DriverProfileDocument[];

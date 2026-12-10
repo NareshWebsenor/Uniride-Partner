@@ -1,15 +1,24 @@
 import { useAuthStore } from '@/store/authStore';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { AccessibilityInfo, AppState } from 'react-native';
+import { AccessibilityInfo, AppState, Vibration } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import HomeScreen from '@/screens/main/tab/HomeScreen';
 import { Button, ToastProvider } from '@/components/ui';
 import { ScaledTextInput } from '@/components/ui/Typography';
 import SwipeAction from '@/components/ui/SwipeAction';
 import { useHomeRideStore } from '@/store/homeRideStore';
+import { useNotificationPreferencesStore } from '@/store/notificationPreferencesStore';
 import { updateDriverAvailability } from '@/service/rest/driverAvailability';
 import i18n from '@/localizations';
+
+jest.mock('react-native-video', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return function Player(props: object) {
+    return ReactModule.createElement(View, props);
+  };
+});
 
 jest.mock('@/service/config', () => ({ GOOGLE_API_KEY: '', GOOGLE_ROUTES_KEY: '' }));
 jest.mock('@/service/rest/driverAvailability', () => ({
@@ -41,6 +50,11 @@ beforeEach(async () => {
   jest.setSystemTime(100000);
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   AppState.currentState = 'active';
+  useNotificationPreferencesStore.setState({
+    sound: 'classic',
+    vibrate: true,
+    notificationsEnabled: true,
+  });
   useHomeRideStore.getState().reset();
   await i18n.changeLanguage('en');
 });
@@ -118,4 +132,49 @@ test('Go Online / Go Offline call availability API and show error toast on failu
   expect(updateDriverAvailability).toHaveBeenLastCalledWith('offline');
   expect(useHomeRideStore.getState().ride.status).toBe('offline');
   expect(useAuthStore.getState().driverProfile?.availability).toBe('offline');
+});
+
+test('incoming ride request plays saved alert sound and vibrates per preferences', async () => {
+  const vibrateSpy = jest.spyOn(Vibration, 'vibrate').mockImplementation(() => {});
+  const cancelSpy = jest.spyOn(Vibration, 'cancel').mockImplementation(() => {});
+  useNotificationPreferencesStore.setState({
+    sound: 'bell',
+    vibrate: true,
+    notificationsEnabled: true,
+  });
+  await mount();
+  await press('Go Online');
+  await act(async () => jest.advanceTimersByTime(5000));
+  const players = tree.root.findAll(
+    node => node.props.testID === 'alert-tone-player' && typeof node.type === 'string',
+  );
+  expect(players.length).toBe(1);
+  expect(players[0].props.repeat).toBe(true);
+  expect(vibrateSpy).toHaveBeenCalledTimes(1);
+
+  await press('Decline');
+  expect(cancelSpy).toHaveBeenCalled();
+  expect(tree.root.findAllByProps({ testID: 'alert-tone-player' })).toHaveLength(0);
+
+  vibrateSpy.mockClear();
+  useNotificationPreferencesStore.setState({
+    sound: 'pulse',
+    vibrate: false,
+    notificationsEnabled: false,
+  });
+  await act(async () => {
+    useHomeRideStore.getState().receiveOffer({
+      id: 'offer-2',
+      fare: 200,
+      currency: 'USD',
+      pickup: 'A',
+      dropoff: 'B',
+      rider: 'Rider',
+      rating: '5.0',
+      durationMs: 15000,
+      expiresAt: Date.now() + 15000,
+    });
+  });
+  expect(tree.root.findAllByProps({ testID: 'alert-tone-player' })).toHaveLength(0);
+  expect(vibrateSpy).not.toHaveBeenCalled();
 });

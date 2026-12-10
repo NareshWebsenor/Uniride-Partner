@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import AppBackground from "@/components/background/AppBackground";
@@ -19,8 +19,12 @@ import {
 import { useThemeColor } from "@/hooks/useThemeColor";
 import type { TRootStack } from "@/interface/navigation.type";
 import type { DemoTrip } from "@/interface/trip.type";
+import { useAuthStore } from "@/store/authStore";
+import { useTripsStore } from "@/store/tripsStore";
 import { hp, wp } from "@/utils/responsive.utils";
 import { logger } from "@/utils/logger";
+import DriverTripDetails from "./DriverTripDetails";
+import TripDetailsSkeleton from "./TripDetailsSkeleton";
 import { TripBadge, TripFare, TripRoute, TripVehicle } from "./TripParts";
 import { tripStyles as s } from "./trip.styles";
 import { useTripPresentation } from "./useTripPresentation";
@@ -37,7 +41,27 @@ type PreviewAction =
 export default function TripDetailsScreen({ route, navigation }: Props) {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
-  const trip = DEMO_TRIPS.find((item) => item.id === route.params.tripId);
+  const token = useAuthStore((state) => state.token);
+  const expiresAt = useAuthStore((state) => state.sessionExpiresAt);
+  const authenticated = Boolean(token && expiresAt && expiresAt > Date.now());
+  const upcoming = useTripsStore((state) => state.upcoming);
+  const history = useTripsStore((state) => state.history);
+  const loading = useTripsStore((state) => state.loading);
+  const refreshing = useTripsStore((state) => state.refreshing);
+  const lastSyncedAt = useTripsStore((state) => state.lastSyncedAt);
+  const refreshAll = useTripsStore((state) => state.refreshAll);
+  const serverTrip = authenticated
+    ? upcoming.find((item) => item.booking_id === route.params.tripId) ??
+      history.find((item) => item.booking_id === route.params.tripId)
+    : undefined;
+  useEffect(() => {
+    if (authenticated && !serverTrip && lastSyncedAt === null) {
+      void refreshAll();
+    }
+  }, [authenticated, lastSyncedAt, refreshAll, serverTrip]);
+  const trip = authenticated
+    ? undefined
+    : DEMO_TRIPS.find((item) => item.id === route.params.tripId);
   const [preview, setPreview] = useState<TranslationKey | null>(null);
   const showPreview = (action: PreviewAction) => {
     logger.debug("trips.preview_action", { scope: "trips", code: action });
@@ -58,13 +82,19 @@ export default function TripDetailsScreen({ route, navigation }: Props) {
         <Button
           title={t("trips.help")}
           variant="outline"
-          onPress={() => showPreview("help")}
+          onPress={() =>
+            authenticated ? navigation.navigate("HelpSupportScreen") : showPreview("help")
+          }
           style={{ borderColor: colors.transparent }}
           textStyle={s.buttonText}
         />
       </View>
-      {trip ? (
+      {serverTrip ? (
+        <DriverTripDetails trip={serverTrip} />
+      ) : trip ? (
         <TripDetailsContent trip={trip} onAction={showPreview} />
+      ) : authenticated && (loading || refreshing) ? (
+        <TripDetailsSkeleton />
       ) : (
         <EmptyState
           title={t("trips.unavailableTitle")}

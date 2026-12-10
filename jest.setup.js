@@ -64,3 +64,29 @@ jest.mock('react-native-image-crop-picker', () => ({
   openCamera: jest.fn(),
   openPicker: jest.fn(),
 }));
+
+jest.mock('react-native-reanimated-skeleton', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  function renderBones(nodes, prefix, boneColor) {
+    return nodes.map((node, index) => {
+      const { children: childNodes, ...style } = node;
+      const key = `${prefix}-${index}`;
+      if (childNodes && childNodes.length) {
+        return React.createElement(View, { key, style }, renderBones(childNodes, key, boneColor));
+      }
+      return React.createElement(View, {
+        key,
+        testID: 'skeleton-bone',
+        style: [{ backgroundColor: boneColor }, style],
+      });
+    });
+  }
+  return function MockSkeleton({ isLoading, layout = [], containerStyle, boneColor, children }) {
+    return React.createElement(
+      View,
+      { style: containerStyle },
+      isLoading ? renderBones(layout, 'bone', boneColor) : children,
+    );
+  };
+});

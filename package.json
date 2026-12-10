@@ -65,6 +65,7 @@
     "react-native-popup-menu": "^0.19.0",
     "react-native-raw-bottom-sheet": "^3.0.0",
     "react-native-reanimated": "^4.2.0",
+    "react-native-reanimated-skeleton": "^1.6.0",
     "react-native-render-html": "^6.3.4",
     "react-native-responsive-fontsize": "^0.5.1",
     "react-native-responsive-screen": "^1.4.2",

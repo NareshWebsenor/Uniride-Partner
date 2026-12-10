@@ -16,10 +16,12 @@ const sources: Record<AlertTone, number> = {
 /** One short player, destroyed on blur/background, selection change or unmount. */
 export default function AlertTonePreview({
   tone,
+  repeat = false,
   onStop,
   onError,
 }: {
   tone: AlertTone | null;
+  repeat?: boolean;
   onStop: () => void;
   onError: () => void;
 }) {
@@ -43,7 +45,7 @@ export default function AlertTonePreview({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       controls={false}
-      repeat={false}
+      repeat={repeat}
       playInBackground={false}
       playWhenInactive={false}
       preventsDisplaySleepDuringVideoPlayback={false}

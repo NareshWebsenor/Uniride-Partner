@@ -7,6 +7,7 @@ import { useThemeColor } from "@/hooks/useThemeColor";
 import { useAuthStore } from "@/store/authStore";
 import { useDriverOnboardingStore } from "@/store/driverOnboardingStore";
 import {
+  driverVehicleDocuments,
   formatServerVehicleTitle,
   hasMenuVehicle,
   resolveDriverAssetSource,
@@ -14,45 +15,54 @@ import {
 import { Ionicons } from "@/utils/fontIcon.utils";
 import { fSize, hp, wp } from "@/utils/responsive.utils";
 import MenuDetailLayout, { DetailCard } from "./MenuDetailLayout";
-import DocumentCard from "./DocumentCard";
+import DocumentCard, { ServerDocumentCard } from "./DocumentCard";
 
 export default function VehicleDetailsScreen() {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
   const navigation = useNavigation();
-  const serverVehicle = useAuthStore((state) => state.driverProfile?.vehicle);
+  const driverProfile = useAuthStore((state) => state.driverProfile);
+  const serverVehicle = driverProfile?.vehicle;
   const token = useAuthStore((state) => state.token);
   const vehicle = useDriverOnboardingStore((state) => state.vehicle);
   const vehicleType = useDriverOnboardingStore((state) => state.vehicleType);
   const documents = useDriverOnboardingStore((state) => state.documents);
   const available = hasMenuVehicle(vehicle);
+  const vehicleDocs = driverVehicleDocuments(driverProfile);
   const vehicleImageSource = resolveDriverAssetSource(serverVehicle?.image_url, token);
   const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => {
     setImageFailed(false);
   }, [vehicleImageSource?.uri]);
 
-  const serverFields = serverVehicle
+  const serverFieldRows = serverVehicle
     ? ([
-        ["brand", serverVehicle.brand],
-        ["model", serverVehicle.model],
-        ["category", serverVehicle.category],
-        ["year", serverVehicle.year != null ? String(serverVehicle.year) : null],
-        ["registrationNumber", serverVehicle.registration_number],
-        ["color", serverVehicle.color],
         [
-          "passengerCapacity",
-          serverVehicle.passenger_capacity != null
-            ? String(serverVehicle.passenger_capacity)
-            : null,
+          ["brand", serverVehicle.brand],
+          ["model", serverVehicle.model],
         ],
         [
-          "luggageCapacity",
-          serverVehicle.luggage_capacity != null
-            ? String(serverVehicle.luggage_capacity)
-            : null,
+          ["category", serverVehicle.category],
+          ["year", serverVehicle.year != null ? String(serverVehicle.year) : null],
         ],
-        ["insuranceProvider", serverVehicle.insurance?.provider],
+        [
+          ["color", serverVehicle.color],
+          ["registrationNumber", serverVehicle.registration_number],
+        ],
+        [
+          [
+            "passengerCapacity",
+            serverVehicle.passenger_capacity != null
+              ? String(serverVehicle.passenger_capacity)
+              : null,
+          ],
+          [
+            "luggageCapacity",
+            serverVehicle.luggage_capacity != null
+              ? String(serverVehicle.luggage_capacity)
+              : null,
+          ],
+        ],
       ] as const)
     : [];
 
@@ -93,7 +103,7 @@ export default function VehicleDetailsScreen() {
                   <Text style={styles.value}>{serverVehicle.registration_number}</Text>
                 ) : null}
                 <Text style={[styles.caption, { color: colors.primary }]}>
-                  {[serverVehicle.code, t("menuDocuments.yourVehicle")]
+                  {[serverVehicle.code, t("menuDocuments.yourRegisteredVehicle")]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
@@ -105,19 +115,50 @@ export default function VehicleDetailsScreen() {
               {t("menuDocuments.vehicleInformation")}
             </Text>
             <DetailCard>
-              <View style={styles.grid}>
-                {serverFields.map(([key, value]) => (
-                  <View key={key} style={styles.field}>
-                    <Text tone="secondary" style={styles.caption}>
-                      {t(`menuDocuments.${key}`)}
-                    </Text>
-                    <Text style={styles.value}>
-                      {value || t("menuDocuments.notProvided")}
-                    </Text>
+              <View style={styles.rowsContainer}>
+                {serverFieldRows.map((pair, index) => (
+                  <View
+                    key={pair[0][0]}
+                    style={[
+                      styles.pairRow,
+                      index < serverFieldRows.length - 1 && [
+                        styles.rowBorder,
+                        { borderColor: colors.border },
+                      ],
+                    ]}
+                  >
+                    {pair.map(([key, value]) => (
+                      <View key={key} style={styles.pairCell}>
+                        <Text tone="secondary" style={styles.caption}>
+                          {t(`menuDocuments.${key}`)}
+                        </Text>
+                        <Text style={styles.fieldValue}>
+                          {value || t("menuDocuments.notProvided")}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
                 ))}
               </View>
             </DetailCard>
+          </View>
+          {vehicleDocs.length > 0 ? (
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                {t("menuDocuments.vehicleDocuments")}
+              </Text>
+              {vehicleDocs.map((document) => (
+                <ServerDocumentCard key={document.key} document={document} />
+              ))}
+            </View>
+          ) : null}
+          <View style={styles.notes}>
+            <Text tone="secondary" style={styles.note}>
+              {t("driverOnboarding.upload.limit")}
+            </Text>
+            <Text tone="secondary" style={styles.note}>
+              {t("menuDocuments.verificationNote")}
+            </Text>
           </View>
         </>
       ) : available ? (
@@ -219,11 +260,20 @@ const styles = StyleSheet.create({
   },
   vehicleImage: { width: "100%", height: "100%" },
   copy: { flex: 1, gap: hp("0.7%") },
-  vehicleName: { fontSize: fSize(1.9), fontWeight: "600" },
+  vehicleName: { fontSize: fSize(2.0), fontWeight: "700" },
   value: { fontSize: fSize(1.6) },
+  fieldValue: { fontSize: fSize(1.65), fontWeight: "600" },
   caption: { fontSize: fSize(1.3) },
   section: { gap: hp("1.2%") },
-  sectionTitle: { fontSize: fSize(1.7), fontWeight: "600" },
+  sectionTitle: { fontSize: fSize(1.75), fontWeight: "600" },
+  rowsContainer: { gap: hp("1%"), paddingVertical: hp("0.4%") },
+  pairRow: {
+    flexDirection: "row",
+    gap: wp("4%"),
+    paddingBottom: hp("1%"),
+  },
+  rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth },
+  pairCell: { flex: 1, gap: hp("0.35%") },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -231,5 +281,6 @@ const styles = StyleSheet.create({
     paddingVertical: hp("0.5%"),
   },
   field: { width: "46%", gap: hp("0.4%") },
+  notes: { gap: hp("0.4%"), paddingVertical: hp("0.5%") },
   note: { textAlign: "center", fontSize: fSize(1.3) },
 });

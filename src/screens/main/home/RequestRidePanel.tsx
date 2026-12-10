@@ -1,10 +1,12 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, Vibration, View } from 'react-native';
 import { Button, Text } from '@/components/ui';
 import RideRequestCountdown from '@/components/ui/RideRequestCountdown';
 import { useThemeColor } from '@/hooks/useThemeColor';
 import { useAppTranslation } from '@/hooks/useAppTranslation';
+import AlertTonePreview from '@/screens/main/menu/AlertTonePreview';
 import { useHomeRideStore, type RideOffer } from '@/store/homeRideStore';
+import { useNotificationPreferencesStore } from '@/store/notificationPreferencesStore';
 import { Ionicons } from '@/utils/fontIcon.utils';
 import { fSize, hp, wp } from '@/utils/responsive.utils';
 
@@ -14,8 +16,34 @@ export default function RequestRidePanel({ offer }: { offer: RideOffer }) {
   const accept = useHomeRideStore(s => s.accept);
   const decline = useHomeRideStore(s => s.decline);
   const tick = useHomeRideStore(s => s.tick);
+  const sound = useNotificationPreferencesStore(s => s.sound);
+  const vibrate = useNotificationPreferencesStore(s => s.vibrate);
+  const notificationsEnabled = useNotificationPreferencesStore(
+    s => s.notificationsEnabled,
+  );
+  const [playing, setPlaying] = useState(true);
+  const stopAlert = useCallback(() => setPlaying(false), []);
+
+  useEffect(() => {
+    setPlaying(notificationsEnabled);
+  }, [offer.id, notificationsEnabled]);
+
+  useEffect(() => {
+    if (!notificationsEnabled || !vibrate) return;
+    Vibration.vibrate([0, 400, 300, 400], false);
+    return () => {
+      Vibration.cancel();
+    };
+  }, [offer.id, notificationsEnabled, vibrate]);
+
   return (
     <View style={styles.content} testID="home-request">
+      <AlertTonePreview
+        tone={notificationsEnabled && playing ? sound : null}
+        repeat
+        onStop={stopAlert}
+        onError={stopAlert}
+      />
       <View style={styles.heading}>
         <View style={styles.copy}>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.primary }]}>{t('homeRide.newRequest')}</Text>

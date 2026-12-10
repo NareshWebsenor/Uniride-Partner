@@ -5,7 +5,9 @@ import { AppState } from "react-native";
 import { useAuthStore } from "@/store/authStore";
 import { clearDriverSession, syncDriverProfileCache } from "@/service/driverSession";
 import { getDriverProfile } from "@/service/rest/auth";
+import { driverSocket } from "@/service/socket/driverSocket";
 import { useHomeRideStore } from "@/store/homeRideStore";
+import { useTripsStore } from "@/store/tripsStore";
 import { logger } from "@/utils/logger";
 import DriverRegistrationScreen from "@/screens/driverOnboarding/DriverRegistrationScreen";
 import RegistrationStatusScreen from "@/screens/auth/RegistrationStatusScreen";
@@ -40,6 +42,7 @@ import BankDetailsScreen from "@/screens/driverOnboarding/BankDetailsScreen";
 
 import MyDocumentsScreen from "@/screens/main/menu/MyDocumentsScreen";
 import VehicleDetailsScreen from "@/screens/main/menu/VehicleDetailsScreen";
+import EditProfileScreen from "@/screens/main/menu/EditProfileScreen";
 import DocumentViewerScreen from "@/screens/main/menu/DocumentViewerScreen";
 import AppLanguageScreen from "@/screens/main/menu/AppLanguageScreen";
 import OrderSoundScreen from "@/screens/main/menu/OrderSoundScreen";
@@ -72,6 +75,7 @@ const PUBLIC_ROUTES = new Set([
 export default function Application({ onRouteChange }: ApplicationProps) {
   const token = useAuthStore((state) => state.token);
   const expiresAt = useAuthStore((state) => state.sessionExpiresAt);
+  const profileStatus = useAuthStore((state) => state.driverProfile?.status);
   const applicationStatus = useRegistrationStore(state => state.draft?.status);
   const colors = useThemeStore((state) => state.themeColor);
   const mode = useThemeStore((state) => state.resolvedTheme);
@@ -124,6 +128,37 @@ export default function Application({ onRouteChange }: ApplicationProps) {
       active = false;
     };
   }, [token, expiresAt]);
+  useEffect(() => {
+    if (!token || !expiresAt || expiresAt <= Date.now()) {
+      driverSocket.disconnect();
+      useTripsStore.getState().reset();
+      return;
+    }
+    if (hasPendingApplication() && profileStatus !== 'active') {
+      driverSocket.disconnect();
+      return;
+    }
+    void useTripsStore.getState().refreshAll();
+    driverSocket.connect({
+      token,
+      onSignal: () => {
+        void useTripsStore.getState().refreshAll({ silent: true });
+      },
+      onSessionEnded: () => {
+        useTripsStore.getState().reset();
+        void clearDriverSession().catch(() =>
+          logger.warn("driver_session.clear_failed", { scope: "auth" }),
+        );
+      },
+    });
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") driverSocket.reconnectIfNeeded();
+    });
+    return () => {
+      subscription.remove();
+      driverSocket.disconnect();
+    };
+  }, [token, expiresAt, applicationStatus, profileStatus]);
   useEffect(() => {
     notifyProtectedRouteChange();
     if (!token || !expiresAt) return;
@@ -243,6 +278,10 @@ export default function Application({ onRouteChange }: ApplicationProps) {
         <RootNavigator.Screen
           component={VehicleDetailsScreen}
           name="VehicleDetailsScreen"
+        />
+        <RootNavigator.Screen
+          component={EditProfileScreen}
+          name="EditProfileScreen"
         />
         <RootNavigator.Screen
           component={DocumentViewerScreen}

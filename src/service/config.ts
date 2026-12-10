@@ -31,8 +31,15 @@ export const ENDPOINTS = {
   },
   DRIVER: {
     ME: '/driver/me',
+    ME_PHOTO: '/driver/me/photo',
     AVAILABILITY: '/driver/availability',
   },
+  DRIVER_TRIPS: {
+    LIST: '/driver-trips',
+    OFFERS: '/driver-trips/offers',
+    ACTION: (bookingId: string) => `/driver-trips/${encodeURIComponent(bookingId)}/actions`,
+  },
+  DRIVER_SOCKET_PATH: '/driver-socket',
   DRIVER_REGISTRATION: {
     EMAIL_CODE: '/driver-registration/email-code',
     VERIFY: '/driver-registration/verify',

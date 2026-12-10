@@ -57,16 +57,41 @@ export function documentStatus(
   return "uploaded";
 }
 
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+] as const;
+
+export function formatDocumentDate(raw: string | null | undefined): string {
+  if (!raw?.trim()) return "";
+  const parsed = parseLocalDate(raw.trim());
+  if (!parsed) return raw.trim();
+  const day = String(parsed.getDate()).padStart(2, "0");
+  const month = MONTHS[parsed.getMonth()];
+  return `${day} ${month} ${parsed.getFullYear()}`;
+}
+
 export type ServerMenuDocument = {
   key: string;
   label?: string;
   number?: string;
+  provider?: string;
   issueDate?: string;
   validUntil?: string;
   authority?: string;
   expiryStatus?: string;
   file?: DriverFileRef | null;
 };
+
+const VEHICLE_DOC_KEYS = new Set([
+  "rc",
+  "registration_certificate",
+  "insurance",
+  "vehicle_insurance",
+  "pollution",
+  "puc",
+  "pollution_certificate",
+]);
 
 export function resolveDriverAssetSource(
   url: string | null | undefined,
@@ -113,6 +138,40 @@ export function driverProfileDocuments(
       authority: doc.authority ?? undefined,
       expiryStatus: doc.expiry_status ?? undefined,
       file: doc.file ?? null,
+    });
+  }
+  return items;
+}
+
+export function driverPersonalDocuments(
+  profile: DriverProfile | null | undefined,
+): ServerMenuDocument[] {
+  return driverProfileDocuments(profile).filter(
+    (doc) => !VEHICLE_DOC_KEYS.has(doc.key.toLowerCase()),
+  );
+}
+
+export function driverVehicleDocuments(
+  profile: DriverProfile | null | undefined,
+): ServerMenuDocument[] {
+  if (!profile) return [];
+  const items = driverProfileDocuments(profile).filter((doc) =>
+    VEHICLE_DOC_KEYS.has(doc.key.toLowerCase()),
+  );
+  const ins = profile.vehicle?.insurance;
+  const hasInsuranceData = Boolean(
+    ins && (ins.provider || ins.expires_on || ins.expiry_status),
+  );
+  if (
+    hasInsuranceData &&
+    !items.some((doc) => doc.key.toLowerCase().includes("insurance"))
+  ) {
+    items.push({
+      key: "insurance",
+      provider: ins?.provider ?? undefined,
+      validUntil: ins?.expires_on ?? undefined,
+      expiryStatus: ins?.expiry_status ?? undefined,
+      file: null,
     });
   }
   return items;

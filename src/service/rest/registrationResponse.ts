@@ -1,6 +1,7 @@
 import type {
   Answer,
   ApplicationState,
+  DriverAddress,
   DriverFileRef,
   DriverLicence,
   DriverProfile,
@@ -363,8 +364,19 @@ export function normalizeDriverProfile(result: unknown): DriverProfile | null {
     ...(Array.isArray(source.service_eligibility) ? { service_eligibility: source.service_eligibility.filter(str) } : {}),
     ...(nullableText(source.member_since) ? { member_since: source.member_since as string | null } : {}),
     ...(licence !== undefined ? { licence } : {}),
-    ...(source.address === null || record(source.address) ? { address: source.address as Record<string, unknown> | null } : {}),
-    ...(source.emergency_contact === null || record(source.emergency_contact) ? { emergency_contact: source.emergency_contact as Record<string, unknown> | null } : {}),
+    ...(source.address === null ? { address: null } : record(source.address) && str(source.address.line1) && str(source.address.city) && str(source.address.country) ? {
+      address: {
+        line1: source.address.line1,
+        ...(nullableText(source.address.line2) ? { line2: source.address.line2 as string | null } : {}),
+        city: source.address.city,
+        ...(nullableText(source.address.region) ? { region: source.address.region as string | null } : {}),
+        ...(nullableText(source.address.postcode) ? { postcode: source.address.postcode as string | null } : {}),
+        country: source.address.country,
+      } satisfies DriverAddress,
+    } : {}),
+    ...(source.emergency_contact === null || str(source.emergency_contact) || record(source.emergency_contact)
+      ? { emergency_contact: source.emergency_contact as string | Record<string, unknown> | null }
+      : {}),
     ...(source.bank_account === null || record(source.bank_account) ? { bank_account: source.bank_account as Record<string, unknown> | null } : {}),
     ...(nullableText(source.tax_id) ? { tax_id: source.tax_id as string | null } : {}),
     ...(documents !== undefined ? { documents } : {}),

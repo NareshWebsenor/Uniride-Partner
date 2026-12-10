@@ -244,10 +244,10 @@ test('server /driver/me documents and vehicle populate MyDocuments, VehicleDetai
 
   const docsScreen = await mount(<MyDocumentsScreen />);
   const docsJson = JSON.stringify(docsScreen.toJSON());
-  expect(docsJson).toContain('123456');
+  expect(docsJson).toContain('31 Jan 2027');
   expect(docsJson).toContain('Government ID');
-  expect(docsJson).toContain('9988776655');
-  expect(docsJson).toContain(i18n.t('menuDocuments.valid'));
+  expect(docsJson).toContain('31 Mar 2027');
+  expect(docsJson).toContain(i18n.t('profile.verified'));
   await act(async () =>
     docsScreen.root
       .findAllByType(Button)
@@ -266,6 +266,33 @@ test('server /driver/me documents and vehicle populate MyDocuments, VehicleDetai
   expect(vehicleJson).toContain('Chevrolet Silverado Coach');
   expect(vehicleJson).toContain('123456789');
   expect(vehicleJson).toContain('VEH00040');
+  expect(vehicleJson).toContain(i18n.t('menuDocuments.yourRegisteredVehicle'));
+  expect(vehicleJson).not.toContain(i18n.t('menuDocuments.vehicleDocuments'));
+  await act(async () => tree?.unmount());
+  tree = undefined;
+
+  // When vehicle documents exist, VehicleDetails renders the Vehicle documents section.
+  useAuthStore.setState({
+    driverProfile: {
+      ...useAuthStore.getState().driverProfile!,
+      documents: [
+        ...useAuthStore.getState().driverProfile!.documents!,
+        {
+          key: 'rc',
+          label: 'Registration certificate',
+          number: 'KA 01 4821',
+          valid_until: '2028-08-18',
+          expiry_status: 'valid',
+          file: { name: 'rc.jpg', url: '/v1/driver/files/rc.jpg' },
+        },
+      ],
+    },
+  });
+  const vehicleWithDocs = await mount(<VehicleDetailsScreen />);
+  const vehicleWithDocsJson = JSON.stringify(vehicleWithDocs.toJSON());
+  expect(vehicleWithDocsJson).toContain(i18n.t('menuDocuments.vehicleDocuments'));
+  expect(vehicleWithDocsJson).toContain('18 Aug 2028');
+  expect(vehicleWithDocsJson).toContain(i18n.t('profile.verified'));
   await act(async () => tree?.unmount());
   tree = undefined;
 

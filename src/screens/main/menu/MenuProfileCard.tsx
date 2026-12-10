@@ -1,10 +1,12 @@
-import { canDriverGoOnline } from '@/utils/driverAccess';
+import { canDriverGoOnline, hasDriverSession } from '@/utils/driverAccess';
 import { useRegistrationStore } from '@/store/registrationStore';
 import React, { useEffect, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
-import { Card, Text } from "@/components/ui";
+import { useNavigation, type NavigationProp } from "@react-navigation/native";
+import { Card, IconButton, Text } from "@/components/ui";
 import { useAppTranslation } from "@/hooks/useAppTranslation";
 import { useThemeColor } from "@/hooks/useThemeColor";
+import type { TRootStack } from "@/interface/navigation.type";
 import { useAuthStore } from "@/store/authStore";
 import { resolveDriverAssetSource } from "@/utils/menuDocuments";
 import { Ionicons } from "@/utils/fontIcon.utils";
@@ -13,11 +15,13 @@ import { fSize, hp, wp } from "@/utils/responsive.utils";
 export default function MenuProfileCard() {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
+  const navigation = useNavigation<NavigationProp<TRootStack>>();
   const driverProfile = useAuthStore((state) => state.driverProfile);
   const driverUser = useAuthStore((state) => state.driverUser);
   const token = useAuthStore((state) => state.token);
   const draft = useRegistrationStore(state => state.draft);
   const verified = canDriverGoOnline();
+  const canEdit = hasDriverSession() && Boolean(driverProfile);
   const photoSource = resolveDriverAssetSource(driverProfile?.photo?.url, token);
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => {
@@ -74,6 +78,21 @@ export default function MenuProfileCard() {
           </Text>
         ) : null}
       </View>
+      {canEdit ? (
+        <IconButton
+          testID="edit-profile-button"
+          accessibilityLabel={t("menuProfile.editProfile")}
+          onPress={() => navigation.navigate("EditProfileScreen")}
+          style={{ backgroundColor: colors.surfaceRaised }}
+          icon={
+            <Ionicons
+              name="create-outline"
+              size={wp("5%")}
+              color={colors.primary}
+            />
+          }
+        />
+      ) : null}
     </Card>
   );
 }

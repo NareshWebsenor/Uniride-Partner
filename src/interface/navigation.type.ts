@@ -25,6 +25,7 @@ export type TRootStack = TDriverOnboardingStack & {
   TextSizeScreen: undefined;
   MyDocumentsScreen: undefined;
   VehicleDetailsScreen: undefined;
+  EditProfileScreen: undefined;
   DocumentViewerScreen: { kind: DocumentKind; documentKey?: string };
   AppLanguageScreen: undefined;
   OrderSoundScreen: undefined;

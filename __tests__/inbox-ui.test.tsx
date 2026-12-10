@@ -103,12 +103,9 @@ test('typed send trims text, blocks whitespace and duplicate callback, then upda
   expect(request).not.toHaveBeenCalled();
 });
 
-test('quick replies append local messages and keyboard submit shares the typed-send behavior', async () => {
+test('chat hides quick-reply suggestions by default and keyboard submit sends typed messages', async () => {
   await mount(chat('priya'));
-  await press('chat-quick-onMyWay'); await press('chat-quick-arrived');
-  expect(messages().slice(-2).map(message => message.content)).toEqual([
-    { kind: 'text', text: i18n.t('inbox.onMyWay') }, { kind: 'text', text: i18n.t('inbox.arrived') },
-  ]);
+  expect(tree.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('chat-quick-'))).toHaveLength(0);
   await act(async () => input().props.onChangeText('Waiting here'));
   await act(async () => input().props.onSubmitEditing());
   expect(messages().at(-1)?.content).toEqual({ kind: 'text', text: 'Waiting here' });
@@ -119,7 +116,8 @@ test('a reply to yesterday’s conversation adds a Today divider without relabel
   await mount(chat('neha'));
   expect(visibleCopy().split('\n')).toContain('Yesterday');
   expect(visibleCopy().split('\n')).not.toContain('Today');
-  await press('chat-quick-onMyWay');
+  await act(async () => input().props.onChangeText('On my way'));
+  await press('chat-send');
   expect(visibleCopy().split('\n')).toContain('Yesterday');
   expect(visibleCopy().split('\n')).toContain('Today');
   const thread = useInboxStore.getState().conversations.find(item => item.id === 'neha')!;

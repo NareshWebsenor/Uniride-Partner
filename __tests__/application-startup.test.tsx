@@ -29,10 +29,16 @@ jest.mock('@/service/rest/auth', () => ({
   getDriverProfile: jest.fn().mockRejectedValue(new Error('offline')),
 }));
 jest.mock('@/service/config', () => ({
+  ...jest.requireActual('@/service/config'),
   DRIVER_API_URL: 'https://driver.example.test/v1',
   DRIVER_WORKSPACE: 'uniride',
   GOOGLE_API_KEY: '',
   GOOGLE_ROUTES_KEY: '',
+}));
+jest.mock('@/service/rest/driverTrips', () => ({
+  getDriverTrips: jest.fn().mockResolvedValue([]),
+  getDriverOffers: jest.fn().mockResolvedValue([]),
+  sendDriverTripAction: jest.fn().mockResolvedValue({}),
 }));
 
 const flushPromises = async () => {

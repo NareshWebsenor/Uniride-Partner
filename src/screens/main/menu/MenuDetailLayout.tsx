@@ -1,5 +1,6 @@
 import React, { type PropsWithChildren, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useNavigation } from "@react-navigation/native";
 import AppBackground from "@/components/background/AppBackground";
 import { IconButton, Text } from "@/components/ui";
@@ -40,7 +41,8 @@ export default function MenuDetailLayout({
           {title}
         </Text>
       </View>
-      <View
+      <KeyboardAvoidingView
+        behavior="padding"
         testID={testID}
         style={[styles.body, { backgroundColor: colors.surfaceRaised }]}
       >
@@ -51,7 +53,7 @@ export default function MenuDetailLayout({
           {children}
         </ScrollView>
         {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </View>
+      </KeyboardAvoidingView>
     </AppBackground>
   );
 }

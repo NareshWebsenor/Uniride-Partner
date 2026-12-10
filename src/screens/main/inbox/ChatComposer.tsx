@@ -11,8 +11,10 @@ import { inboxStyles as s } from "./inbox.styles";
 
 export default function ChatComposer({
   conversationId,
+  suggestions = [],
 }: {
   conversationId: string;
+  suggestions?: readonly string[];
 }) {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
@@ -29,21 +31,23 @@ export default function ChatComposer({
   };
   return (
     <>
-      <View
-        style={[styles.quickReplies, { backgroundColor: colors.surfaceRaised }]}
-      >
-        {(["onMyWay", "arrived"] as const).map((key) => (
-          <Button
-            key={key}
-            testID={`chat-quick-${key}`}
-            title={t(`inbox.${key}`)}
-            variant="outline"
-            onPress={() => send(conversationId, t(`inbox.${key}`))}
-            style={[styles.quick, { backgroundColor: colors.surface }]}
-            textStyle={[s.caption, { color: colors.primary }]}
-          />
-        ))}
-      </View>
+      {suggestions.length > 0 ? (
+        <View
+          style={[styles.quickReplies, { backgroundColor: colors.surfaceRaised }]}
+        >
+          {suggestions.map((label, index) => (
+            <Button
+              key={`${index}-${label}`}
+              testID={`chat-quick-${index}`}
+              title={label}
+              variant="outline"
+              onPress={() => send(conversationId, label)}
+              style={[styles.quick, { backgroundColor: colors.surface }]}
+              textStyle={[s.caption, { color: colors.primary }]}
+            />
+          ))}
+        </View>
+      ) : null}
       <View style={styles.composer}>
         <TextInput
           testID="chat-input"

@@ -18,7 +18,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 type Options = {
-  method?: 'GET' | 'POST'; body?: unknown; params?: Record<string, unknown>;
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT'; body?: unknown; params?: Record<string, unknown>;
   authenticated?: boolean; headers?: Record<string, string>; rawBody?: Blob | { uri: string };
   signal?: AbortSignal;
 };
@@ -34,7 +34,7 @@ export const driverClient = axios.create({
 /** Driver APIs deliberately have no legacy customer refresh interceptor. */
 export async function driverRequest<T = unknown>(path: string, options: Options = {}): Promise<T> {
   if (!DRIVER_API_URL || !DRIVER_WORKSPACE) throw new DriverApiError(0, 'configuration');
-  if (!/^\/(driver-registration|driver-auth|driver)(\/|$)/.test(path)) throw new DriverApiError(0, 'invalid_path');
+  if (!/^\/(driver-registration|driver-auth|driver|driver-trips)(\/|$)/.test(path)) throw new DriverApiError(0, 'invalid_path');
   const token = options.authenticated ? await getDriverSessionToken() : null;
   if (options.authenticated && !token) throw new DriverApiError(401, 'session_expired');
   if (options.signal?.aborted) throw new DriverApiError(0, 'aborted');
