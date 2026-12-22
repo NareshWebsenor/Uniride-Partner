@@ -1,11 +1,14 @@
 import { clearRegistrationDraft, useRegistrationStore } from '@/store/registrationStore';
-import { hasPendingApplication, PENDING_ROUTES } from '@/utils/driverAccess';
+import { hasPendingApplication } from '@/utils/driverAccess';
 import React, { useCallback, useEffect, useMemo } from "react";
 import { AppState } from "react-native";
 import { useAuthStore } from "@/store/authStore";
 import { clearDriverSession, syncDriverProfileCache } from "@/service/driverSession";
 import { getDriverProfile } from "@/service/rest/auth";
+import { useDriverLocation } from '@/hooks/useDriverLocation';
+import { startDriverPush } from '@/service/driverPush';
 import { driverSocket } from "@/service/socket/driverSocket";
+import { useInboxStore } from '@/store/inboxStore';
 import { useHomeRideStore } from "@/store/homeRideStore";
 import { useTripsStore } from "@/store/tripsStore";
 import { logger } from "@/utils/logger";
@@ -59,8 +62,7 @@ type ApplicationProps = {
 function AuthenticatedMainTabs() {
   const token = useAuthStore((state) => state.token);
   const expiry = useAuthStore((state) => state.sessionExpiresAt);
-  const status = useRegistrationStore(state => state.draft?.status);
-  return (token && expiry && expiry > Date.now()) || status === 'pending_review' || status === 'activation_pending' ? <MainTabs /> : null;
+  return (token && expiry && expiry > Date.now()) ? <MainTabs /> : null;
 }
 
 const PUBLIC_ROUTES = new Set([
@@ -73,8 +75,12 @@ const PUBLIC_ROUTES = new Set([
 ]);
 
 export default function Application({ onRouteChange }: ApplicationProps) {
+  useDriverLocation();
   const token = useAuthStore((state) => state.token);
   const expiresAt = useAuthStore((state) => state.sessionExpiresAt);
+  const tripStarted = useTripsStore(state => state.upcoming.some(trip =>
+    trip.role === 'driver' && ['in_progress', 'started'].includes(trip.trip_state),
+  ));
   const profileStatus = useAuthStore((state) => state.driverProfile?.status);
   const applicationStatus = useRegistrationStore(state => state.draft?.status);
   const colors = useThemeStore((state) => state.themeColor);
@@ -93,7 +99,6 @@ export default function Application({ onRouteChange }: ApplicationProps) {
     if (
       activeRoute &&
       !PUBLIC_ROUTES.has(activeRoute.name) &&
-      !(hasPendingApplication() && PENDING_ROUTES.has(activeRoute.name)) &&
       (!session.token ||
         !session.sessionExpiresAt ||
         session.sessionExpiresAt <= Date.now())
@@ -121,17 +126,19 @@ export default function Application({ onRouteChange }: ApplicationProps) {
         if (profile.status === 'active') {
           await clearRegistrationDraft();
           useHomeRideStore.getState().syncAvailability(profile.availability);
+          if (profile.availability === 'available' || profile.availability === 'on_trip') void useTripsStore.getState().refreshAll({ silent: true });
         }
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [token, expiresAt]);
+  }, [token, expiresAt, tripStarted]);
   useEffect(() => {
     if (!token || !expiresAt || expiresAt <= Date.now()) {
       driverSocket.disconnect();
       useTripsStore.getState().reset();
+      useInboxStore.getState().reset();
       return;
     }
     if (hasPendingApplication() && profileStatus !== 'active') {
@@ -139,11 +146,20 @@ export default function Application({ onRouteChange }: ApplicationProps) {
       return;
     }
     void useTripsStore.getState().refreshAll();
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      if (refreshTimer || useAuthStore.getState().token !== token) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        if (useAuthStore.getState().token === token) {
+          void useTripsStore.getState().refreshAll({ silent: true });
+        }
+      }, 150);
+    };
+    const stopPush = startDriverPush(refresh);
     driverSocket.connect({
       token,
-      onSignal: () => {
-        void useTripsStore.getState().refreshAll({ silent: true });
-      },
+      onSignal: refresh,
       onSessionEnded: () => {
         useTripsStore.getState().reset();
         void clearDriverSession().catch(() =>
@@ -152,10 +168,15 @@ export default function Application({ onRouteChange }: ApplicationProps) {
       },
     });
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") driverSocket.reconnectIfNeeded();
+      if (state === "active") {
+        driverSocket.reconnectIfNeeded();
+        refresh();
+      }
     });
     return () => {
       subscription.remove();
+      stopPush();
+      if (refreshTimer) clearTimeout(refreshTimer);
       driverSocket.disconnect();
     };
   }, [token, expiresAt, applicationStatus, profileStatus]);

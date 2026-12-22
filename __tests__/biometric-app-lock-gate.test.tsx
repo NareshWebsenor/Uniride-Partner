@@ -2,7 +2,7 @@ import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { AppState, BackHandler, View } from 'react-native';
 import { BiometricAppLockGate } from '@/components/auth/BiometricAppLockGate';
-import { hasActiveCustomerSession } from '@/service/startup';
+import { useAuthStore } from '@/store/authStore';
 import {
   authenticateBiometricAppLock,
   readBiometricAppLockPreference,
@@ -17,7 +17,10 @@ const flushPromises = async () => {
 jest.mock('@/navigations/Application', () => {
   const ReactModule = require('react');
   const { View: NativeView } = require('react-native');
-  return () => ReactModule.createElement(NativeView, { testID: 'application' });
+  return ({ onRouteChange }: { onRouteChange: (route: string) => void }) => {
+    ReactModule.useEffect(() => { onRouteChange('MainStack'); }, [onRouteChange]);
+    return ReactModule.createElement(NativeView, { testID: 'application' });
+  };
 });
 jest.mock('@/screens/splash/SplashScreen', () => {
   const ReactModule = require('react');
@@ -35,9 +38,8 @@ jest.mock('@/components/auth/BiometricLockScreen', () => {
       ReactModule.createElement(NativeView, { testID: 'lock', ...props }),
   };
 });
-jest.mock('@/service/startup', () => ({
-  hasActiveCustomerSession: jest.fn(),
-}));
+jest.mock('@/service/driverSession', () => ({ clearDriverSession: jest.fn() }));
+jest.mock('@/service/rest/account', () => ({ logoutDriverSession: jest.fn() }));
 jest.mock('@/service/biometricAppLock', () => ({
   authenticateBiometricAppLock: jest.fn(),
   readBiometricAppLockPreference: jest.fn(),
@@ -70,10 +72,11 @@ beforeEach(() => {
     remove: jest.fn(),
   } as never);
   jest.mocked(readBiometricAppLockPreference).mockResolvedValue(true);
-  jest.mocked(hasActiveCustomerSession).mockResolvedValue(true);
+  useAuthStore.setState({ token: 'driver', sessionExpiresAt: Date.now() + 60000 });
 });
 
 afterEach(() => {
+  useAuthStore.getState().resetUser();
   jest.restoreAllMocks();
 });
 
@@ -134,6 +137,31 @@ test('cancellation keeps the lock visible and retry starts one new request', asy
     lockViews(tree)[0].props.onRetry();
     await flushPromises();
   });
+  expect(authenticateBiometricAppLock).toHaveBeenCalledTimes(2);
+  expect(lockViews(tree)).toHaveLength(0);
+  await act(async () => tree.unmount());
+});
+
+test('disabled preference skips authentication even with a restored driver', async () => {
+  jest.mocked(readBiometricAppLockPreference).mockResolvedValue(false);
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { tree = ReactTestRenderer.create(<BiometricAppLockGate />); });
+  await act(async () => { appStateListener?.('background'); appStateListener?.('active'); });
+  expect(lockViews(tree)).toHaveLength(0);
+  expect(authenticateBiometricAppLock).not.toHaveBeenCalled();
+  await act(async () => tree.unmount());
+});
+
+test('restored session locks again only after a real background transition', async () => {
+  jest.mocked(authenticateBiometricAppLock).mockResolvedValue({ success: true });
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { tree = ReactTestRenderer.create(<BiometricAppLockGate />); });
+  expect(authenticateBiometricAppLock).toHaveBeenCalledTimes(1);
+  await act(async () => { appStateListener?.('inactive'); appStateListener?.('active'); });
+  expect(authenticateBiometricAppLock).toHaveBeenCalledTimes(1);
+  await act(async () => { appStateListener?.('background'); });
+  expect(lockViews(tree)).toHaveLength(1);
+  await act(async () => { appStateListener?.('active'); });
   expect(authenticateBiometricAppLock).toHaveBeenCalledTimes(2);
   expect(lockViews(tree)).toHaveLength(0);
   await act(async () => tree.unmount());

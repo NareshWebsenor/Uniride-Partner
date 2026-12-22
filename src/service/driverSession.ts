@@ -1,3 +1,4 @@
+import { isDriverAvailabilityStatus } from '@/interface/driverRegistration.type';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACCESSIBLE, getGenericPassword, resetGenericPassword, setGenericPassword } from 'react-native-keychain';
 import { DRIVER_API_URL, DRIVER_WORKSPACE } from '@/service/config';
@@ -53,6 +54,7 @@ function toDriverProfile(value: unknown): DriverProfile | null {
   }
   return {
     ...(value as DriverProfile),
+    availability: isDriverAvailabilityStatus(value.availability) ? value.availability : undefined,
     id: value.id,
     email: value.email,
     name: value.name,
@@ -99,6 +101,7 @@ export function getRegistrationCredential(): Promise<RegistrationCredential | nu
       email: value.email,
       ...(typeof value.phoneRequired === 'boolean' ? { phoneRequired: value.phoneRequired } : {}),
       ...(typeof value.phoneVerified === 'boolean' ? { phoneVerified: value.phoneVerified } : {}),
+      ...(nonempty(value.correctionReason) ? { correctionReason: value.correctionReason } : {}),
       ...(nonempty(value.phone) ? { phone: value.phone } : {}),
       ...(value.passwordSet === true ? { passwordSet: true } : {}),
       ...(driveMode ? { driveMode } : {}),
@@ -138,34 +141,6 @@ export function saveDriverSession(response: DriverLoginResponse): Promise<void> 
     await commitDriverSession(generation, response.session, expiresAt, response.user);
   });
 }
-/** Promotes the registration/verify token into the driver session so /driver/me works after restart. */
-export function savePendingDriverSession(params: {
-  token: string;
-  applicationId: string;
-  email: string;
-  name?: string;
-  expiresAt?: string;
-}): Promise<void> {
-  const generation = sessionGeneration;
-  return serialSession(async () => {
-    if (!nonempty(params.token) || !nonempty(params.email)) return;
-    const parsedExpiry = params.expiresAt ? Date.parse(params.expiresAt) : NaN;
-    const expiresAt = Number.isFinite(parsedExpiry) && parsedExpiry > Date.now()
-      ? parsedExpiry
-      : Date.now() + 12 * 60 * 60 * 1000;
-    const identity = nonempty(params.applicationId) ? params.applicationId : params.email;
-    const user: DriverLoginResponse['user'] = {
-      id: identity,
-      driver_id: identity,
-      email: params.email,
-      name: params.name ?? '',
-      actor_type: 'driver',
-      permissions: [],
-      mfa_required: false,
-    };
-    await commitDriverSession(generation, params.token, expiresAt, user);
-  });
-}
 export function clearDriverSession(): Promise<void> {
   sessionGeneration += 1;
   // Lock UI immediately, even if native deletion fails. The caller reports storage failure.
@@ -182,7 +157,7 @@ export function clearDriverSession(): Promise<void> {
     useAuthStore.getState().resetUser();
   });
 }
-export function restoreDriverSession(): Promise<boolean> {
+export function restoreDriverSession(pendingApplicationId?: string): Promise<boolean> {
   const generation = sessionGeneration;
   return serialSession(async () => {
     await removeLegacySecrets();
@@ -196,7 +171,9 @@ export function restoreDriverSession(): Promise<boolean> {
     if (generation !== sessionGeneration) return false;
     if (!record(value) || !nonempty(value.session) || typeof value.expiresAt !== 'number' ||
       !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now() ||
-      !isDriverUser(value.user) || value.user.mfa_required) {
+      !isDriverUser(value.user) || value.user.mfa_required ||
+      // Legacy builds used the application ID for both identities on pending submissions.
+      (pendingApplicationId && value.user.id === pendingApplicationId && value.user.driver_id === pendingApplicationId)) {
       useAuthStore.getState().resetUser();
       await resetGenericPassword({ service: SESSION_SERVICE });
       return false;

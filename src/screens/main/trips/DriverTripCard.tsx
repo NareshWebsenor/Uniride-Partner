@@ -52,6 +52,7 @@ export function driverTripStatusLabel(
   state: string,
   t: (key: string) => string,
 ): string {
+  if (state === "in_progress") return t("trips.started");
   const known = [
     "assigned",
     "en_route",
@@ -107,17 +108,21 @@ export function DriverTripRoute({
 }) {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
+  const pickup = trip.pickup_label || (trip.pickup_location
+    ? `${trip.pickup_location.lat}, ${trip.pickup_location.lng}` : t("menuDocuments.notProvided"));
+  const dropoff = trip.dropoff_label || (trip.dropoff_location
+    ? `${trip.dropoff_location.lat}, ${trip.dropoff_location.lng}` : "");
   const stops = [
     {
       key: "pickup" as const,
-      title: trip.pickup_label || t("menuDocuments.notProvided"),
+      title: pickup,
       color: colors.success,
     },
-    ...(trip.dropoff_label
+    ...(dropoff
       ? [
           {
             key: "dropoff" as const,
-            title: trip.dropoff_label,
+            title: dropoff,
             color: colors.error,
           },
         ]

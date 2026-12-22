@@ -33,8 +33,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array><string>location</string><string>remote-notification</string></array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string/>
+	<string>Share your location while online or on a trip, including when the app is in the background.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take profile and document photos for your driver registration.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

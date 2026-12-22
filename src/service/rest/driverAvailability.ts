@@ -1,7 +1,7 @@
 import { ENDPOINTS } from '@/service/config';
 import { driverRequest, DriverApiError } from './driverClient';
 
-export type DriverAvailability = 'available' | 'offline' | 'on_break';
+export type DriverAvailability = 'available' | 'offline';
 
 export type DriverAvailabilityResponse = {
   driver_id: string;
@@ -9,14 +9,15 @@ export type DriverAvailabilityResponse = {
 };
 
 function isAvailability(value: unknown): value is DriverAvailability {
-  return value === 'available' || value === 'offline' || value === 'on_break';
+  return value === 'available' || value === 'offline';
 }
 
-/** Updates driver online/offline/on_break availability on /v1/driver/availability. */
+/** Updates driver online/offline availability on /v1/driver/availability. */
 export async function updateDriverAvailability(
   availability: DriverAvailability,
   signal?: AbortSignal,
 ): Promise<DriverAvailabilityResponse> {
+  if (!isAvailability(availability)) throw new DriverApiError(0, 'invalid_availability');
   const result = await driverRequest<unknown>(ENDPOINTS.DRIVER.AVAILABILITY, {
     method: 'POST',
     body: { availability },

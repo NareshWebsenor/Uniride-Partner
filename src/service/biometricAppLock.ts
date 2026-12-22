@@ -84,19 +84,9 @@ export async function authenticateBiometricAppLock(
   prompt: AuthenticationPrompt,
 ): Promise<BiometricResult> {
   try {
-    let credential = await getGenericPassword(keychainPrompt(prompt));
-    if (!credential) {
-      const saved = await saveAppLockCredential(prompt);
-      if (!saved) {
-        return { success: false, reason: 'credentialMissing' };
-      }
-      if (Platform.OS === 'android') {
-        // Android protects the write with the same native biometric/device-credential prompt.
-        return { success: true };
-      }
-      credential = await getGenericPassword(keychainPrompt(prompt));
-    }
-    if (!credential || credential.username !== SENTINEL_USERNAME) {
+    const credential = await getGenericPassword(keychainPrompt(prompt));
+    if (!credential) return { success: false, reason: 'credentialMissing' };
+    if (credential.username !== SENTINEL_USERNAME) {
       return { success: false, reason: 'credentialInvalid' };
     }
     if (credential.password === LEGACY_SENTINEL_VALUE) {

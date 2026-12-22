@@ -14,7 +14,7 @@ export const isValidEmail = (email: string) =>
 
 export function passwordRules(password: string) {
   return {
-    length: password.length >= 8,
+    length: password.length >= 8 && password.length <= 512,
     digit: /\d/.test(password),
     nonDigit: /\D/.test(password),
   };

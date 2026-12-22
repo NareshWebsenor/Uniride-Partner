@@ -1,2 +1,3 @@
 "NSCameraUsageDescription" = "ड्राइवर पंजीकरण के लिए अपनी प्रोफ़ाइल और दस्तावेज़ों की फ़ोटो लें।";
 "NSPhotoLibraryUsageDescription" = "ड्राइवर पंजीकरण के लिए अपनी प्रोफ़ाइल और दस्तावेज़ों की फ़ोटो चुनें।";
+"NSLocationWhenInUseUsageDescription" = "ऑनलाइन या यात्रा के दौरान लोकेशन साझा करें, ऐप बैकग्राउंड में होने पर भी।";

@@ -33,7 +33,7 @@ Doosre app mein files paste karke feature complete assume mat karo. Details:
 - `src/components/auth/BiometricAppLockGate.tsx`: startup, lifecycle aur prompt coordination.
 - `src/components/auth/BiometricLockModal.tsx`: failed/cancelled prompt ke baad retry UI.
 - `src/context/BiometricAppLockContext.ts`: enabled state aur Settings bridge.
-- `src/screens/settings/components/BiometricAppLockPreference.tsx`: enable/disable flow.
+- `src/hooks/useBiometricAppLockPreference.ts`: enable/disable flow.
 - `src/navigations/Application.tsx`: initial aur subsequent route notifications.
 - `src/service/startup.ts`: legacy local-session check; target app ke auth se adapt karo.
 - `src/utils/helper.utils.ts`: legacy logout dependency; target app ka logout use karo.

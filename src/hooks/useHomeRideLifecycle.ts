@@ -1,25 +1,34 @@
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
 import { useHomeRideStore } from '@/store/homeRideStore';
+import { useTripsStore } from '@/store/tripsStore';
 
 export function useHomeRideLifecycle() {
-  const focused = useIsFocused();
-  const needsTick = useHomeRideStore(({ ride }) =>
-    ride.status === 'request' || (ride.status === 'online' && ride.demoDueAt !== null));
+  const online = useHomeRideStore(state => state.ride.status === 'online');
+  const upcoming = useTripsStore(state => state.upcoming);
   useEffect(() => {
-    if (!focused || !needsTick) return;
-    const tick = () => {
-      if (!focused || AppState.currentState !== 'active') return;
-      useHomeRideStore.getState().tick();
-    };
-    tick();
-    const timer = setInterval(tick, 200);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && focused) useHomeRideStore.getState().tick();
-    });
-    return () => { clearInterval(timer); subscription.remove(); };
-  }, [focused, needsTick]);
-  // Preview session belongs to MainTabs; logout/unmount must release it.
-  useEffect(() => () => useHomeRideStore.getState().reset(), []);
+    if (!online) return;
+    const now = Date.now();
+    const next = Math.min(...upcoming.flatMap(trip =>
+      trip.role === 'driver' && trip.trip_state === 'assigned'
+        ? (trip.next_actions ?? []).flatMap(option =>
+          option.action === 'en_route' && option.available_at ? [Date.parse(option.available_at)] : [])
+        : [],
+    ).filter(time => time > now));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => {
+      void useTripsStore.getState().refreshAll({ silent: true });
+    }, Math.min(next - now, 2147483647));
+    return () => clearTimeout(timer);
+  }, [online, upcoming]);
+
+  const offer = useHomeRideStore(({ ride }) => ride.status === 'request' ? ride.offer : null);
+  useEffect(() => {
+    if (!offer) return;
+    const timer = setTimeout(() => {
+      if (useHomeRideStore.getState().tick()) {
+        void useTripsStore.getState().refreshAll({ silent: true });
+      }
+    }, Math.max(0, offer.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [offer]);
 }

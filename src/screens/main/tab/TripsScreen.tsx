@@ -3,15 +3,13 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-nat
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import AppBackground from "@/components/background/AppBackground";
 import { Alert, EmptyState, Text } from "@/components/ui";
-import { tripsForTab } from "@/constants/trips";
 import { useAppTranslation } from "@/hooks/useAppTranslation";
 import { useThemeColor } from "@/hooks/useThemeColor";
 import type { TRootStack } from "@/interface/navigation.type";
-import type { DemoTrip, DriverTrip, TripTab } from "@/interface/trip.type";
+import type { DriverTrip, TripTab } from "@/interface/trip.type";
 import { useAuthStore } from "@/store/authStore";
 import { useTripsStore } from "@/store/tripsStore";
 import DriverTripCard, { formatTripShortDate } from "../trips/DriverTripCard";
-import TripCard from "../trips/TripCard";
 import TripsSkeleton from "../trips/TripsSkeleton";
 import { tripStyles as s } from "../trips/trip.styles";
 import { logger } from "@/utils/logger";
@@ -47,7 +45,10 @@ export default function TripsScreen() {
       : tab === "completed"
         ? history.filter((item) => item.trip_state === "completed")
         : history.filter((item) => item.trip_state !== "completed");
-  const demoTrips: readonly DemoTrip[] = authenticated ? [] : tripsForTab(tab);
+  const key = tab === "upcoming" ? "upcoming" : "history";
+  const hasMore = useTripsStore(state => state.nextPage[key] !== null);
+  const loadingMore = useTripsStore(state => state.loadingMore);
+  const loadMore = useTripsStore(state => state.loadMore);
 
   return (
     <AppBackground backgroundColor={colors.surface}>
@@ -102,14 +103,15 @@ export default function TripsScreen() {
               onRefresh={() => void refreshAll()}
             />
           }
+          onEndReached={() => { if (hasMore && !loadingMore) void loadMore(key); }}
+          onEndReachedThreshold={0.4}
           ListHeaderComponent={
             <>
               {error ? <Alert tone="error" message={error} /> : null}
               {tab !== "completed" && serverTrips.length > 0 ? (
                 <View style={styles.section}>
                   <Text style={[s.body, s.strong, s.flex]}>
-                    {formatTripShortDate(serverTrips[0].pickup_at) ||
-                      t("trips.today", { date: t("trips.demoDate") })}
+                    {formatTripShortDate(serverTrips[0].pickup_at)}
                   </Text>
                   <Text tone="secondary" style={s.caption}>
                     {t(
@@ -148,50 +150,7 @@ export default function TripsScreen() {
           )}
         />
       ) : (
-        <FlatList
-          key={tab}
-          data={demoTrips}
-          keyExtractor={(trip) => trip.id}
-          style={{ backgroundColor: colors.surfaceRaised }}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            tab !== "completed" ? (
-              <View style={styles.section}>
-                <Text style={[s.body, s.strong, s.flex]}>
-                  {t("trips.today", { date: t("trips.demoDate") })}
-                </Text>
-                <Text tone="secondary" style={s.caption}>
-                  {t(
-                    tab === "upcoming"
-                      ? "trips.scheduledCount"
-                      : "trips.incompleteCount",
-                    { count: demoTrips.length }
-                  )}
-                </Text>
-              </View>
-            ) : null
-          }
-          ItemSeparatorComponent={TripSeparator}
-          ListEmptyComponent={
-            <EmptyState
-              title={t("trips.emptyTitle")}
-              message={t("trips.emptyBody")}
-            />
-          }
-          renderItem={({ item }) => (
-            <TripCard
-              trip={item}
-              onView={() => {
-                logger.debug("trips.details_opened", {
-                  scope: "trips",
-                  code: item.status,
-                });
-                navigation.navigate("TripDetailsScreen", { tripId: item.id });
-              }}
-            />
-          )}
-        />
+        <EmptyState title={t("trips.emptyTitle")} message={t("trips.emptyBody")} />
       )}
     </AppBackground>
   );

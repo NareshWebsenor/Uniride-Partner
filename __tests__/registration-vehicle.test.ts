@@ -280,3 +280,12 @@ test("resume restores uploaded files, details and catalog references without reu
   expect(validateVehicle(resumed, changedCatalog)).toHaveProperty("model_id");
   expect(vehicleToDraft(null, options)).toEqual(emptyVehicleDraft());
 });
+
+test("started optional insurance only requires number, expiry and file", () => {
+  const value = draft();
+  value.documents.insurance = { number: "ABC", valid_until: "2099-01-01", file: "policy.pdf" };
+  expect(validateVehicle(value, options, [{
+    key: "insurance", label: "Insurance", required: false, group: "document",
+    parts: ["number", "valid_until", "file", "provider", "policy_type", "coverage_amount"],
+  }])).toEqual({});
+});

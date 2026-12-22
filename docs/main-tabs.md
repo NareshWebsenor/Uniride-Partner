@@ -6,8 +6,7 @@ Earnings opens [Module 6 — Earnings aur Wallet UI](earnings.md), with local
 period selection, reference charts and a demo wallet.
 Inbox opens [Module 7 — Inbox aur Chat UI](inbox.md), with All/Unread passenger
 lists and in-memory chat previews.
-Home now includes [Module 4 — Home Ride Preview](home-rides.md): Offline/Online,
-timed requests, Arriving and OTP/Start Trip with demo data.
+[Module 4 — Home Rides](home-rides.md) mein availability, server offers, swipe actions aur GPS active hain.
 Menu mein reference-based profile/settings UI aur working appearance/language controls hain.
 Notifications ke neeche saved app-wide [Text Size (Module 4)](text-size.md) active hai.
 Backend trip data, payouts aur messaging is module mein implement nahi hue hain.

@@ -5,6 +5,7 @@ export type DriverTripState =
   | "assigned"
   | "en_route"
   | "arrived"
+  | "in_progress"
   | "started"
   | "completed"
   | "cancelled"
@@ -17,7 +18,27 @@ export interface DriverCoordinates {
   lng: number;
 }
 
+export interface TripActionOption {
+  action: DriverTripAction;
+  label: string;
+  available_at: string | null;
+}
+
+export interface TripStop {
+  label: string;
+  location: DriverCoordinates | null;
+  wait_minutes?: number;
+  airport?: string;
+  notes?: string;
+}
+
 export interface DriverTrip {
+  next_actions?: TripActionOption[];
+  stops?: TripStop[];
+  trip_notes?: string;
+  pax_notes?: string;
+  meet_and_greet?: string | boolean;
+  alternate_phone?: string;
   booking_id: string;
   booking_reference: string;
   service_name: string;

@@ -33,11 +33,11 @@ export function resolveCatalogImageUrl(
 ): string | undefined {
   const trimmed = imageUrl?.trim();
   if (!trimmed) return undefined;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
   const baseUrl =
     (DRIVER_BASE_URL ?? '').trim().replace(/\/+$/, '') ||
     (DRIVER_API_URL ?? '').trim().replace(/\/v1\/?$/, '');
   if (!baseUrl) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed.startsWith(`${baseUrl}/`) ? trimmed : undefined;
   return `${baseUrl}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 }
 

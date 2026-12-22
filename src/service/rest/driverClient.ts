@@ -5,7 +5,7 @@ import { logger } from '@/utils/logger';
 
 export class DriverApiError extends Error {
   constructor(public readonly status: number, public readonly code: string,
-    message = '', public readonly retryAfterSeconds?: number) {
+    message = '', public readonly retryAfterSeconds?: number, public readonly requestId?: string) {
     super(message); this.name = 'DriverApiError';
   }
 }
@@ -18,7 +18,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 type Options = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'PUT'; body?: unknown; params?: Record<string, unknown>;
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; params?: Record<string, unknown>;
   authenticated?: boolean; headers?: Record<string, string>; rawBody?: Blob | { uri: string };
   signal?: AbortSignal;
 };
@@ -31,6 +31,8 @@ export const driverClient = axios.create({
   validateStatus: () => true,
 });
 
+const protectedCooldowns = new Map<string, number>();
+
 /** Driver APIs deliberately have no legacy customer refresh interceptor. */
 export async function driverRequest<T = unknown>(path: string, options: Options = {}): Promise<T> {
   if (!DRIVER_API_URL || !DRIVER_WORKSPACE) throw new DriverApiError(0, 'configuration');
@@ -38,6 +40,13 @@ export async function driverRequest<T = unknown>(path: string, options: Options 
   const token = options.authenticated ? await getDriverSessionToken() : null;
   if (options.authenticated && !token) throw new DriverApiError(401, 'session_expired');
   if (options.signal?.aborted) throw new DriverApiError(0, 'aborted');
+  const route = `${options.method ?? 'GET'} ${path}`;
+  const now = Date.now();
+  for (const [key, deadline] of protectedCooldowns) {
+    if (deadline <= now) protectedCooldowns.delete(key);
+  }
+  const cooldown = token && protectedCooldowns.get(route);
+  if (cooldown) throw new DriverApiError(429, 'rate_limited', '', Math.ceil((cooldown - now) / 1000));
   const controller = new AbortController();
   let cancel = (_code: string) => {};
   const cancellation = new Promise<never>((_resolve, reject) => {
@@ -67,6 +76,9 @@ export async function driverRequest<T = unknown>(path: string, options: Options 
       const data = response.data;
       const retryHeader: unknown = response.headers['retry-after'];
       const retryAfter = parseRetryAfter(typeof retryHeader === 'string' ? retryHeader : null);
+      if (token && response.status === 429 && retryAfter) {
+        protectedCooldowns.set(route, Date.now() + retryAfter * 1000);
+      }
       if (response.status < 200 || response.status >= 300) {
         const error = record(data) && record(data.error) ? data.error : {};
         const code =
@@ -85,7 +97,8 @@ export async function driverRequest<T = unknown>(path: string, options: Options 
                 : record(data) && typeof data.detail === 'string'
                   ? data.detail
                   : '';
-        throw new DriverApiError(response.status, code, message, retryAfter);
+        throw new DriverApiError(response.status, code, message, retryAfter,
+          typeof error.request_id === 'string' ? error.request_id : undefined);
       }
       if (response.status !== 204 && typeof data === 'string') throw new DriverApiError(response.status, 'invalid_response');
       // Endpoint adapters validate their own response schema before exposing it.
@@ -98,11 +111,10 @@ export async function driverRequest<T = unknown>(path: string, options: Options 
     const code = axios.isCancel(error) ? 'aborted'
       : axios.isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') ? 'timeout' : 'network';
     const failure = error instanceof DriverApiError ? error : new DriverApiError(0, code);
-    // Codes/messages from the server may contain user data; log path/status/code only.
+    // Codes/messages from the server may contain user data; log status only.
     logger.warn('driver_api.failed', {
-      scope: path,
+      scope: 'driver_api',
       status: failure.status,
-      code: failure.code,
     });
     throw failure;
   } finally {

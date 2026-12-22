@@ -20,12 +20,14 @@ export const GOOGLE_API_KEY = GOOGLE_MAP_API_KEY;
 export const GOOGLE_ROUTES_KEY = GOOGLE_ROUTES_API_KEY;
 // Driver endpoints are /v1, independent of the retained legacy /api/v1 client.
 const driverOrigin = (__DEV__ ? DRIVER_API_BASE_URL_DEV : DRIVER_API_BASE_URL_PROD) ?? '';
-export const DRIVER_BASE_URL = driverOrigin.trim().replace(/\/+$/, '');
+const normalizedOrigin = driverOrigin.trim().replace(/\/+$/, '');
+export const DRIVER_BASE_URL = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(normalizedOrigin) ? normalizedOrigin : '';
 export const DRIVER_API_URL = DRIVER_BASE_URL ? `${DRIVER_BASE_URL}/v1` : '';
 export const DRIVER_WORKSPACE = (UNIRIDE_WORKSPACE ?? 'uniride').trim().toLowerCase();
 
 export const ENDPOINTS = {
   DRIVER_AUTH: {
+    ACTIVATE: '/driver-auth/activate',
     LOGIN: '/driver-auth/login',
     LOGOUT: '/driver-auth/logout',
   },
@@ -35,12 +37,16 @@ export const ENDPOINTS = {
     AVAILABILITY: '/driver/availability',
   },
   DRIVER_TRIPS: {
+    LOCATION: '/driver-trips/location',
+    DEVICES: '/driver-trips/devices',
+    RESPOND: (id: string) => `/driver-trips/offers/${encodeURIComponent(id)}/respond`,
     LIST: '/driver-trips',
     OFFERS: '/driver-trips/offers',
     ACTION: (bookingId: string) => `/driver-trips/${encodeURIComponent(bookingId)}/actions`,
   },
   DRIVER_SOCKET_PATH: '/driver-socket',
   DRIVER_REGISTRATION: {
+    FORM: '/driver-registration/form',
     EMAIL_CODE: '/driver-registration/email-code',
     VERIFY: '/driver-registration/verify',
     PHONE: '/driver-registration/phone',

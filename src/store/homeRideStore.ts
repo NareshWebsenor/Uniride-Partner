@@ -1,4 +1,5 @@
 import { useRegistrationStore } from '@/store/registrationStore';
+import type { DriverAvailabilityStatus } from '@/interface/driverRegistration.type';
 import { canDriverGoOnline } from '@/utils/driverAccess';
 import { useAuthStore } from '@/store/authStore';
 import { syncDriverProfileCache } from '@/service/driverSession';
@@ -8,145 +9,135 @@ import {
 } from '@/service/rest/driverAvailability';
 import { create } from 'zustand';
 import { logger } from '@/utils/logger';
+import { createIdempotencyKey, respondToOffer } from '@/service/rest/driverTrips';
+import { DriverApiError } from '@/service/rest/driverClient';
 
 export interface RideOffer {
   id: string;
-  fare: number;
-  currency: string;
+  bookingReference?: string;
+  pickupAt?: string;
+  passengers?: number;
+  distanceM?: number;
+  fare?: number;
+  currency?: string;
   pickup: string;
   dropoff: string;
   rider: string;
-  rating: string;
+  rating?: string;
   durationMs: number;
   expiresAt: number;
 }
 
 export type HomeRideState =
   | { status: 'offline' }
-  | { status: 'online'; demoDueAt: number | null }
-  | { status: 'request'; offer: RideOffer }
-  | { status: 'arriving' | 'otp' | 'started'; offer: RideOffer };
+  | { status: 'online' }
+  | { status: 'request'; offer: RideOffer };
 
+type Decision = 'accept' | 'decline';
 interface HomeRideStore {
+  position?: { latitude: number; longitude: number };
   ride: HomeRideState;
   availabilityPending: boolean;
-  goOnline: () => void;
-  goOffline: () => void;
+  responding: Decision | null;
   setAvailability: (target: DriverAvailability) => Promise<void>;
-  syncAvailability: (availability: string | undefined) => void;
+  syncAvailability: (availability: DriverAvailabilityStatus | undefined) => void;
   receiveOffer: (offer: RideOffer) => void;
-  tick: () => void;
-  decline: () => void;
-  accept: () => void;
-  arrive: () => void;
-  startTrip: (otp: string) => boolean;
+  clearOffer: () => void;
+  tick: () => boolean;
+  respond: (id: string, action: Decision) => Promise<string | undefined>;
   reset: () => void;
 }
 
-// Local preview fixture. A backend adapter will supply its own ID/deadline later.
-export function createDemoOffer(now: number): RideOffer {
-  return {
-    id: `demo-${now}`, fare: 300, currency: 'USD',
-    pickup: 'Forum Mall, Koramangala', dropoff: 'TCS Tech Park',
-    rider: 'Priya Sharma', rating: '4.8',
-    durationMs: 15000, expiresAt: now + 15000,
-  };
-}
-
+let attempt: { id: string; action: Decision; key: string } | undefined;
 export const useHomeRideStore = create<HomeRideStore>((set, get) => ({
   ride: { status: 'offline' },
   availabilityPending: false,
-  goOnline: () => {
-    if (!canDriverGoOnline() || get().ride.status !== 'offline') return;
-    set({ ride: { status: 'online', demoDueAt: Date.now() + 5000 } });
-    logger.info('home.preview.online', { scope: 'home' });
-  },
-  goOffline: () => {
-    if (get().ride.status !== 'online') return;
-    set({ ride: { status: 'offline' } });
-    logger.info('home.preview.offline', { scope: 'home' });
-  },
+  responding: null,
   setAvailability: async (target) => {
     if (get().availabilityPending) return;
     if (target === 'available' && !canDriverGoOnline()) return;
+    const session = useAuthStore.getState().token;
     set({ availabilityPending: true });
     try {
       const response = await updateDriverAvailability(target);
+      if (!session || session !== useAuthStore.getState().token) return;
       const currentProfile = useAuthStore.getState().driverProfile;
       if (currentProfile) {
         const updated = { ...currentProfile, availability: response.availability };
-        if (typeof syncDriverProfileCache === 'function') {
+        // Stop GPS on server confirmation even if Keychain is slow or unavailable.
+        useAuthStore.getState().setDriverProfile(updated);
+        try {
           await syncDriverProfileCache(updated);
-        } else {
-          useAuthStore.getState().setDriverProfile(updated);
+        } catch {
+          logger.warn('driver.availability_cache_failed', { scope: 'availability' });
         }
       }
-      if (response.availability === 'available') {
-        if (canDriverGoOnline() && get().ride.status === 'offline') {
-          set({ ride: { status: 'online', demoDueAt: Date.now() + 5000 } });
-          logger.info('home.availability.online', { scope: 'home' });
-        }
-      } else if (get().ride.status === 'online') {
-        set({ ride: { status: 'offline' } });
-        logger.info('home.availability.offline', { scope: 'home' });
-      }
+      if (session === useAuthStore.getState().token) get().syncAvailability(response.availability);
     } finally {
-      set({ availabilityPending: false });
+      if (session === useAuthStore.getState().token) set({ availabilityPending: false });
     }
   },
-  syncAvailability: (availability) => {
-    if (availability === 'available' && canDriverGoOnline() && get().ride.status === 'offline') {
-      set({ ride: { status: 'online', demoDueAt: null } });
-    } else if ((availability === 'offline' || availability === 'on_break') && get().ride.status === 'online') {
-      set({ ride: { status: 'offline' } });
+  syncAvailability: availability => {
+    if (availability === 'on_trip') {
+      set({ ride: { status: 'online' } });
+    } else if (availability === 'available' && canDriverGoOnline() && get().ride.status === 'offline') {
+      set({ ride: { status: 'online' } });
+    } else if (availability === 'offline') {
+      get().reset();
     }
   },
-  receiveOffer: (offer) => {
-    if (!canDriverGoOnline() || get().ride.status !== 'online' || offer.expiresAt <= Date.now() ||
-      !Number.isFinite(offer.expiresAt) || !Number.isFinite(offer.durationMs) ||
-      offer.durationMs <= 0) return;
+  receiveOffer: offer => {
+    const { ride, responding } = get();
+    if (useAuthStore.getState().driverProfile?.availability === 'on_trip' ||
+        !canDriverGoOnline() || ride.status === 'offline' || responding ||
+        !offer.id.trim() || offer.expiresAt <= Date.now() || !Number.isFinite(offer.expiresAt) ||
+        !Number.isFinite(offer.durationMs) || offer.durationMs <= 0) return;
+    if (ride.status === 'request' && ride.offer.id === offer.id && ride.offer.expiresAt === offer.expiresAt) return;
+    attempt = undefined;
     set({ ride: { status: 'request', offer } });
-    logger.info('home.preview.offer_received', { scope: 'home' });
+  },
+  clearOffer: () => {
+    if (get().ride.status !== 'request' || get().responding) return;
+    attempt = undefined;
+    set({ ride: { status: 'online' } });
   },
   tick: () => {
-    if (!canDriverGoOnline()) { get().reset(); return; }
-    const ride = get().ride;
-    if (ride.status === 'online' && ride.demoDueAt !== null && Date.now() >= ride.demoDueAt) {
-      get().receiveOffer(createDemoOffer(Date.now()));
-    } else if (ride.status === 'request' && Date.now() >= ride.offer.expiresAt) {
-      set({ ride: { status: 'online', demoDueAt: null } });
-      logger.info('home.preview.offer_expired', { scope: 'home' });
-    }
-  },
-  decline: () => {
-    if (get().ride.status !== 'request') return;
-    set({ ride: { status: 'online', demoDueAt: null } });
-    logger.info('home.preview.offer_declined', { scope: 'home' });
-  },
-  accept: () => {
-    const ride = get().ride;
-    if (ride.status !== 'request') return;
-    if (Date.now() >= ride.offer.expiresAt) { get().tick(); return; }
-    set({ ride: { status: 'arriving', offer: ride.offer } });
-    logger.info('home.preview.offer_accepted', { scope: 'home' });
-  },
-  arrive: () => {
-    const ride = get().ride;
-    if (ride.status !== 'arriving') return;
-    set({ ride: { status: 'otp', offer: ride.offer } });
-    logger.info('home.preview.arrived', { scope: 'home' });
-  },
-  startTrip: (otp) => {
-    const ride = get().ride;
-    if (ride.status !== 'otp' || !/^\d{4}$/.test(otp)) return false;
-    set({ ride: { status: 'started', offer: ride.offer } });
-    logger.info('home.preview.trip_started', { scope: 'home' });
+    const { ride, responding } = get();
+    if (!canDriverGoOnline()) { get().reset(); return false; }
+    if (responding || ride.status !== 'request' || Date.now() < ride.offer.expiresAt) return false;
+    get().clearOffer();
     return true;
   },
-  reset: () => set({ ride: { status: 'offline' }, availabilityPending: false }),
+  respond: async (id, action) => {
+    const { ride, responding } = get();
+    if (responding || ride.status !== 'request' || ride.offer.id !== id || !canDriverGoOnline()) return;
+    if (get().tick()) return;
+    if (attempt?.id !== id || attempt.action !== action) {
+      attempt = { id, action, key: createIdempotencyKey() };
+    }
+    const current = attempt;
+    set({ responding: action });
+    try {
+      const booking = await respondToOffer(id, action, current.key);
+      if (current !== attempt) return;
+      attempt = undefined;
+      set({ ride: { status: 'online' }, responding: null });
+      return booking;
+    } catch (error) {
+      if (current !== attempt) return;
+      set({ responding: null });
+      if (error instanceof DriverApiError && [404, 409].includes(error.status)) get().clearOffer();
+      get().tick();
+      throw error;
+    }
+  },
+  reset: () => {
+    attempt = undefined;
+    set({ position: undefined, ride: { status: 'offline' }, availabilityPending: false, responding: null });
+  },
 }));
 
-// Losing backend approval/session immediately clears any local online preview.
+
 useAuthStore.subscribe(() => {
   if (!canDriverGoOnline()) useHomeRideStore.getState().reset();
 });

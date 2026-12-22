@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { Alert, Card, Heading, Switch, Text } from '@/components/ui';
+import { useRef, useState } from 'react';
 import { useAppTranslation } from '@/hooks/useAppTranslation';
 import { useBiometricAppLock } from '@/context/BiometricAppLockContext';
 import {
@@ -8,16 +7,18 @@ import {
   enableBiometricAppLock,
 } from '@/service/biometricAppLock';
 
-export function BiometricAppLockPreference() {
+export function useBiometricAppLockPreference() {
   const { t } = useAppTranslation();
   const { enabled, updateEnabled } = useBiometricAppLock();
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<BiometricFailure | null>(null);
 
   const onValueChange = async (nextEnabled: boolean) => {
-    if (busy) {
+    if (pending.current || nextEnabled === enabled) {
       return;
     }
+    pending.current = true;
     setBusy(true);
     setError(null);
     const result = nextEnabled
@@ -32,24 +33,15 @@ export function BiometricAppLockPreference() {
     } else {
       setError(result.reason);
     }
+    pending.current = false;
     setBusy(false);
   };
 
-  return (
-    <Card>
-      <Heading level={2}>{t('appLock.settingsTitle')}</Heading>
-      <Text tone="secondary">{t('appLock.settingsDescription')}</Text>
-      <Switch
-        label={t('appLock.settingsToggle')}
-        accessibilityLabel={t('appLock.settingsToggle')}
-        value={enabled}
-        onValueChange={onValueChange}
-        disabled={busy}
-      />
-      {busy ? <Text tone="secondary">{t('appLock.authenticating')}</Text> : null}
-      {error ? (
-        <Alert tone="error" message={t(`appLock.errors.${error}`)} />
-      ) : null}
-    </Card>
-  );
+  return {
+    enabled,
+    busy,
+    onValueChange,
+    error: error ? t(`appLock.errors.${error}`) : null,
+    dismissError: () => setError(null),
+  };
 }

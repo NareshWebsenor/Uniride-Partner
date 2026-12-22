@@ -9,7 +9,7 @@ import type {
   VehicleField,
 } from "@/interface/driverRegistration.type";
 import type { themeType } from "@/interface/theme.type";
-import { VEHICLE_POLICY_TYPES } from "@/utils/registrationVehicle";
+import { requiresVehiclePart, VEHICLE_POLICY_TYPES } from "@/utils/registrationVehicle";
 import { hp, wp } from "@/utils/responsive.utils";
 import OnboardingDateField from "./OnboardingDateField";
 import RegistrationFileField from "./RegistrationFileField";
@@ -55,9 +55,7 @@ export default function RegistrationVehicleDocument({
       </Text>}
       {field.parts.map((part) => {
         const partValue = String(value[part] ?? "");
-        const required =
-          field.required ||
-          (started && !["issue_date", "authority"].includes(part));
+        const required = requiresVehiclePart(field, part, Boolean(started));
         const baseLabel = t(`driverRegistration.vehicleParts.${part}`);
         const label = required
           ? t("driverRegistration.fields.requiredLabel", { label: baseLabel })

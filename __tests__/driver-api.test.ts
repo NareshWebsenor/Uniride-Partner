@@ -6,6 +6,7 @@ import { updateDriverAvailability } from '@/service/rest/driverAvailability';
 import { AxiosError } from 'axios';
 import { clearDriverSession, getDriverSessionToken } from '@/service/driverSession';
 import {
+  activateDriver,
   getDriverProfile,
   loadRegistrationForm,
   loadVehicleOptions,
@@ -265,7 +266,7 @@ it('saves both service preferences with work preference and workspace, without b
   expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
 });
 
-it.each(['available', 'offline', 'on_break'] as const)('updateDriverAvailability posts %s with driver token', async availability => {
+it.each(['available', 'offline'] as const)('updateDriverAvailability posts %s with driver token', async availability => {
   fetchMock.mockResolvedValueOnce(respond({ driver_id: 'drv-1', availability }));
   await expect(updateDriverAvailability(availability)).resolves.toEqual({ driver_id: 'drv-1', availability });
   expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver/availability', expect.objectContaining({
@@ -283,6 +284,7 @@ it.each([
   {},
   { driver_id: '', availability: 'available' },
   { driver_id: 'drv-1', availability: 'invalid' },
+  { driver_id: 'drv-1', availability: 'on_trip' },
   'bad',
 ])('updateDriverAvailability rejects invalid payload %j', async payload => {
   fetchMock.mockResolvedValueOnce(respond(payload));
@@ -661,7 +663,7 @@ it('vehicle fields uses invitation GET and sends neither body nor login bearer',
   expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
 });
 
-it.each(['available', 'offline', 'on_break'] as const)('updateDriverAvailability posts %s with driver token', async availability => {
+it.each(['available', 'offline'] as const)('updateDriverAvailability posts %s with driver token', async availability => {
   fetchMock.mockResolvedValueOnce(respond({ driver_id: 'drv-1', availability }));
   await expect(updateDriverAvailability(availability)).resolves.toEqual({ driver_id: 'drv-1', availability });
   expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver/availability', expect.objectContaining({
@@ -679,8 +681,63 @@ it.each([
   {},
   { driver_id: '', availability: 'available' },
   { driver_id: 'drv-1', availability: 'invalid' },
+  { driver_id: 'drv-1', availability: 'on_trip' },
   'bad',
 ])('updateDriverAvailability rejects invalid payload %j', async payload => {
   fetchMock.mockResolvedValueOnce(respond(payload));
   await expect(updateDriverAvailability('available')).rejects.toMatchObject({ code: 'invalid_response' });
+});
+
+it('resumes from application state before the workspace unlocks driver fields', async () => {
+  fetchMock.mockResolvedValueOnce(respond({
+    state: 'changes_requested', email: 'test@example.com', password_set: true,
+    preferred_services: ['ride'], preferred_driver_type: 'freelance', reason: 'Update photo',
+  }));
+  await expect(loadRegistrationForm('invitation', 'resume')).resolves.toMatchObject({
+    password_set: true, preferred_services: ['ride'], preferred_driver_type: 'freelance', reason: 'Update photo',
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-registration/form',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ token: 'invitation' }) }));
+});
+
+it('combines a fields-only schema with saved application metadata', async () => {
+  fetchMock.mockResolvedValueOnce(respond({ fields: [nameField], answers: { first_name: 'Sam' } }))
+    .mockResolvedValueOnce(respond({ ...formBody, password_set: true, preferred_services: ['ride'] }));
+  await expect(loadRegistrationForm('invitation')).resolves.toMatchObject({
+    fields: [nameField], answers: { first_name: 'Sam' }, preferred_services: ['ride'],
+  });
+});
+
+it('normalizes a minimal driver login and rejects an explicit MFA requirement', async () => {
+  const login = {
+    session: 'example', token_type: 'Bearer', expires_in: 43200,
+    user: { actor_type: 'driver', driver_id: 'driver-id' },
+  };
+  fetchMock.mockResolvedValueOnce(respond(login))
+    .mockResolvedValueOnce(respond({ ...login, user: { ...login.user, mfa_required: true } }));
+  await expect(loginDriver('test@example.com', 'secret')).resolves.toMatchObject({
+    user: { ...login.user, id: 'driver-id', email: 'test@example.com', permissions: [], name: '' },
+  });
+  await expect(loginDriver('test@example.com', 'secret')).rejects.toMatchObject({ code: 'mfa_required' });
+});
+
+it('activates only with an email token, 12+ characters and accepted terms', async () => {
+  await expect(activateDriver('invitation', 'short', true)).rejects.toMatchObject({ status: 400 });
+  await expect(activateDriver('invitation', 'long-password', false)).rejects.toMatchObject({ status: 400 });
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(respond({}));
+  await activateDriver('activation', 'long-password', true);
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-auth/activate',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({
+      token: 'activation', password: 'long-password', accept_terms: true,
+    }) }));
+});
+
+it.each([
+  ['offline', 'Complete your current trip before changing availability.'],
+  ['available', 'Update your driving licence before going online.'],
+] as const)('preserves the server message when switching to %s fails', async (target, message) => {
+  fetchMock.mockResolvedValueOnce(respond({ error: { message } }, 400));
+  await expect(updateDriverAvailability(target)).rejects.toMatchObject({ status: 400, message });
 });

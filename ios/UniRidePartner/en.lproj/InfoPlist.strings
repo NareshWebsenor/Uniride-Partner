@@ -1,2 +1,3 @@
 "NSCameraUsageDescription" = "Take profile and document photos for your driver registration.";
 "NSPhotoLibraryUsageDescription" = "Select profile and document photos for your driver registration.";
+"NSLocationWhenInUseUsageDescription" = "Share your location while online or on a trip, including when the app is in the background.";

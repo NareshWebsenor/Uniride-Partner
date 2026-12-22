@@ -74,7 +74,7 @@ export type PhoneCodeResponse = { phone: string; development_code?: string; expi
 export type PhoneVerifyResponse = { phone: string; phone_verified: true };
 export type DriveModeResponse = { drive_mode: DriveMode };
 export type SaveVehicleResponse = { id: string; state: 'pending_review' };
-export type SubmitPayload = { token: string; answers: Answers; accept_terms: true };
+export type SubmitPayload = { token: string; answers: Answers; accept_terms: true; contactKeys?: string[] };
 export type SubmitResponse =
   | { id: string; state: 'pending_review'; fleet_required: false }
   | { id: string; state: EditableState; fleet_required: true };
@@ -132,12 +132,18 @@ export type DriverAddress = {
   postcode?: string | null;
   country: string;
 };
+export type DriverAvailabilityStatus = 'available' | 'offline' | 'on_trip';
+
+export function isDriverAvailabilityStatus(value: unknown): value is DriverAvailabilityStatus {
+  return value === 'available' || value === 'offline' || value === 'on_trip';
+}
+
 export type DriverProfile = {
   id: string; driver_id?: string; code?: string; email: string; name: string;
   first_name?: string; last_name?: string; phone?: string | null;
-  date_of_birth?: string | null; gender?: string | null;
+  date_of_birth?: string | null; gender?: string | null; gender_options?: string[];
   photo?: DriverFileRef | null;
-  status?: string; availability?: string; availability_changed_at?: string | null;
+  status?: string; availability?: DriverAvailabilityStatus; availability_changed_at?: string | null;
   driver_type?: string; drive_mode?: string | null;
   service_eligibility?: string[]; member_since?: string | null;
   licence?: DriverLicence | null;
@@ -155,5 +161,5 @@ export type DriverProfile = {
 export type RegistrationCredential = {
   token: string; applicationId: string; email: string; expiresAt?: string;
   phoneRequired?: boolean; phoneVerified?: boolean; phone?: string;
-  passwordSet?: boolean; driveMode?: DriveMode; driveModeSet?: boolean;
+  correctionReason?: string; passwordSet?: boolean; driveMode?: DriveMode; driveModeSet?: boolean;
 };

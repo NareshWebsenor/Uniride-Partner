@@ -23,7 +23,7 @@ export default function MenuScreen() {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
   const navigation = useNavigation<NavigationProp<TRootStack>>();
-  const serverVehicle = useAuthStore((state) => state.driverProfile?.vehicle);
+  const serverVehicle = useAuthStore((state) => state.driverProfile?.vehicle ?? state.driverProfile?.other_vehicles?.[0]);
   const vehicle = useDriverOnboardingStore((state) => state.vehicle);
   const hasVehicle = Boolean(serverVehicle) || hasMenuVehicle(vehicle);
   const vehicleSubtitle = serverVehicle

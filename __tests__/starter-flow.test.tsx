@@ -8,7 +8,7 @@ import { readStartupDestination } from '@/service/startup';
 import { restoreDriverSession } from '@/service/driverSession';
 import SplashScreen from '@/screens/splash/SplashScreen';
 import HomeScreen from '@/screens/main/tab/HomeScreen';
-import { Button } from '@/components/ui';
+import { Button, ToastProvider } from '@/components/ui';
 
 jest.mock('@/service/driverSession', () => ({ restoreDriverSession: jest.fn() }));
 jest.mock('@/service/config', () => ({ GOOGLE_API_KEY: '', GOOGLE_ROUTES_KEY: '' }));
@@ -74,7 +74,7 @@ test('Home opens offline with its availability action; preferences remain in Men
   await act(async () => {
     tree = Renderer.create(
       <SafeAreaProvider>
-        <HomeScreen />
+        <ToastProvider><HomeScreen /></ToastProvider>
       </SafeAreaProvider>,
     );
   });

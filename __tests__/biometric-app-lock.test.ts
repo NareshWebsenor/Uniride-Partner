@@ -3,6 +3,8 @@ import {
   authenticateBiometricAppLock,
   BIOMETRIC_APP_LOCK_PREFERENCE,
   enableBiometricAppLock,
+  disableBiometricAppLock,
+  readBiometricAppLockPreference,
   getBiometricAppLockType,
 } from '@/service/biometricAppLock';
 import {
@@ -17,8 +19,8 @@ import {
 
 jest.mock('react-native-keychain', () => ({
   ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only' },
-  ACCESS_CONTROL: { BIOMETRY_CURRENT_SET: 'current-set' },
-  AUTHENTICATION_TYPE: { BIOMETRICS: 'biometrics' },
+  ACCESS_CONTROL: { BIOMETRY_CURRENT_SET_OR_DEVICE_PASSCODE: 'current-set' },
+  AUTHENTICATION_TYPE: { DEVICE_PASSCODE_OR_BIOMETRICS: 'biometrics' },
   getGenericPassword: jest.fn(),
   getSupportedBiometryType: jest.fn(),
   resetGenericPassword: jest.fn(),
@@ -45,7 +47,7 @@ beforeEach(async () => {
 test('enables only after reading the device-only biometric sentinel', async () => {
   jest.mocked(getGenericPassword).mockResolvedValue({
     username: 'bharattalk-app-lock',
-    password: 'biometric-app-lock-v1',
+    password: 'biometric-app-lock-v2',
     service: 'service',
     storage: 'keychain' as never,
   });
@@ -56,16 +58,16 @@ test('enables only after reading the device-only biometric sentinel', async () =
 
   expect(setGenericPassword).toHaveBeenCalledWith(
     'bharattalk-app-lock',
-    'biometric-app-lock-v1',
+    'biometric-app-lock-v2',
     expect.objectContaining({
-      accessControl: ACCESS_CONTROL.BIOMETRY_CURRENT_SET,
+      accessControl: ACCESS_CONTROL.BIOMETRY_CURRENT_SET_OR_DEVICE_PASSCODE,
       accessible: ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
     }),
   );
   expect(getGenericPassword).toHaveBeenCalledWith(
     expect.objectContaining({
-      accessControl: ACCESS_CONTROL.BIOMETRY_CURRENT_SET,
-      authenticationType: AUTHENTICATION_TYPE.BIOMETRICS,
+      accessControl: ACCESS_CONTROL.BIOMETRY_CURRENT_SET_OR_DEVICE_PASSCODE,
+      authenticationType: AUTHENTICATION_TYPE.DEVICE_PASSCODE_OR_BIOMETRICS,
     }),
   );
   await expect(
@@ -97,10 +99,30 @@ test('does not unlock when the protected sentinel is missing', async () => {
     success: false,
     reason: 'credentialMissing',
   });
+  expect(setGenericPassword).not.toHaveBeenCalled();
 });
 
 test('reports Face ID when the device supports it', async () => {
   jest.mocked(getSupportedBiometryType).mockResolvedValue('FaceID' as never);
 
   await expect(getBiometricAppLockType()).resolves.toBe('FaceID');
+});
+
+test('preference survives a new read and disabling removes app-lock credentials', async () => {
+  jest.mocked(getGenericPassword).mockResolvedValue({
+    username: 'bharattalk-app-lock', password: 'biometric-app-lock-v2',
+    service: 'service', storage: 'keychain' as never,
+  });
+  expect(await enableBiometricAppLock(prompt)).toEqual({ success: true });
+  expect(await readBiometricAppLockPreference()).toBe(true);
+  expect(await disableBiometricAppLock()).toEqual({ success: true });
+  expect(resetGenericPassword).toHaveBeenCalledWith({ service: 'com.bharattalk.biometric-app-lock' });
+  expect(await readBiometricAppLockPreference()).toBe(false);
+});
+
+test('unavailable biometrics leave the toggle off', async () => {
+  jest.mocked(getSupportedBiometryType).mockResolvedValueOnce(null);
+  expect(await enableBiometricAppLock(prompt)).toEqual({ success: false, reason: 'unavailable' });
+  expect(await readBiometricAppLockPreference()).toBe(false);
+  expect(setGenericPassword).not.toHaveBeenCalled();
 });

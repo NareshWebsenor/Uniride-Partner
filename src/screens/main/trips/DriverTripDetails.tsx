@@ -1,11 +1,12 @@
-import React, { useState } from "react";
+import React from "react";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import {
   Alert,
   Button,
   Card,
-  ConfirmationDialog,
+  TextInput,
   IconButton,
   Text,
 } from "@/components/ui";
@@ -13,10 +14,9 @@ import { SVG } from "@/assets";
 import { useAppTranslation } from "@/hooks/useAppTranslation";
 import { useThemeColor } from "@/hooks/useThemeColor";
 import type { TRootStack } from "@/interface/navigation.type";
-import type { DriverTrip } from "@/interface/trip.type";
+import type { DriverTrip, TripActionOption } from "@/interface/trip.type";
 import { useInboxStore } from "@/store/inboxStore";
-import { useTripsStore } from "@/store/tripsStore";
-import { driverErrorMessage } from "@/utils/driverApiError";
+import { useTripActions } from "@/hooks/useTripActions";
 import { hp, wp } from "@/utils/responsive.utils";
 import {
   DriverTripBadge,
@@ -31,12 +31,8 @@ export default function DriverTripDetails({ trip }: { trip: DriverTrip }) {
   const { t } = useAppTranslation();
   const colors = useThemeColor();
   const navigation = useNavigation<NavigationProp<TRootStack>>();
-  const actionBusyId = useTripsStore((state) => state.actionBusyId);
-  const performAction = useTripsStore((state) => state.performAction);
-  const [actionError, setActionError] = useState("");
-  const [confirmCancel, setConfirmCancel] = useState(false);
-
-  const busy = actionBusyId === trip.booking_id;
+  const { options, now, busy, reason, setReason, error, submit } = useTripActions(trip);
+  const underway = trip.trip_state === "in_progress" || trip.trip_state === "started";
   const isStandby = trip.role === "standby";
   const completed = trip.trip_state === "completed";
   const incomplete =
@@ -47,23 +43,13 @@ export default function DriverTripDetails({ trip }: { trip: DriverTrip }) {
   const expectedEndTime = formatTripTime(trip.expected_end_at);
   const minutes = estimateTripMinutes(trip);
 
-  const handleCancelTrip = async () => {
-    if (busy) return;
-    setConfirmCancel(false);
-    setActionError("");
-    try {
-      await performAction(trip.booking_id, "no_show");
-    } catch (error) {
-      setActionError(driverErrorMessage(error));
-    }
-  };
+  const primary = scheduled && !isStandby && !underway
+    ? options.find(option => option.action !== "no_show")
+    : undefined;
 
-  const openNavigation = () => {
-    const useDropoff =
-      trip.trip_state === "started" &&
-      (trip.dropoff_location || trip.dropoff_label);
-    const coords = useDropoff ? trip.dropoff_location : trip.pickup_location;
-    const label = useDropoff ? trip.dropoff_label : trip.pickup_label;
+  const openDropoff = () => {
+    const coords = trip.dropoff_location;
+    const label = trip.dropoff_label;
     const destination = coords
       ? `${coords.lat},${coords.lng}`
       : label
@@ -85,22 +71,43 @@ export default function DriverTripDetails({ trip }: { trip: DriverTrip }) {
     void Linking.openURL(`tel:${trip.passenger_phone}`);
   };
 
-  const canNavigate = Boolean(
-    trip.pickup_location ||
-      trip.pickup_label ||
-      (trip.trip_state === "started" &&
-        (trip.dropoff_location || trip.dropoff_label)),
-  );
+  const renderAction = (option: TripActionOption) => {
+    const { action, label, available_at } = option;
+    const opens = available_at ? Date.parse(available_at) : 0;
+    const locked = opens > now;
+    const noShow = action === "no_show";
+    return (
+      <View key={action} style={s.gap}>
+        {noShow && !locked ? (
+          <TextInput testID="no-show-reason" label={t("trips.reason")} value={reason}
+            onChangeText={setReason} maxLength={1000} editable={!busy} multiline />
+        ) : null}
+        <Button
+          testID={`trip-action-${action}`}
+          title={label}
+          style={noShow ? { backgroundColor: colors.error } : undefined}
+          textStyle={option === primary ? s.buttonText : undefined}
+          disabled={busy || locked || (noShow && !reason.trim())}
+          onPress={() => void submit(action)}
+        />
+        {locked ? (
+          <Text tone="secondary" style={[s.caption, styles.center]}>
+            {t("trips.opensAt", { time: new Date(opens).toLocaleString() })}
+          </Text>
+        ) : null}
+      </View>
+    );
+  };
 
   return (
-    <>
+    <KeyboardAvoidingView behavior="padding" style={s.flex}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: colors.surfaceRaised }}
         contentContainerStyle={styles.content}
         testID={`driver-trip-details-${trip.trip_state}`}
         showsVerticalScrollIndicator={false}
       >
-        {actionError ? <Alert tone="error" message={actionError} /> : null}
         {scheduled && isStandby ? (
           <Alert tone="warning" message={t("trips.standbyNote")} />
         ) : null}
@@ -175,6 +182,19 @@ export default function DriverTripDetails({ trip }: { trip: DriverTrip }) {
             </Text>
           </View>
           <DriverTripRoute trip={trip} map detail />
+          {trip.stops?.map((stop, index) => (
+            <View key={index} style={s.gap}>
+              <Text style={s.title}>{t("trips.stopNumber", { number: index + 1 })}</Text>
+              {stop.label ? <Text>{stop.label}</Text> : null}
+              {stop.location ? <Text>{stop.location.lat}, {stop.location.lng}</Text> : null}
+              {stop.airport ? <Text>{stop.airport}</Text> : null}
+              {stop.wait_minutes != null ? <Text>{t("trips.waitMinutes", { minutes: stop.wait_minutes })}</Text> : null}
+              {stop.notes ? <Text>{stop.notes}</Text> : null}
+            </View>
+          ))}
+          {trip.trip_notes ? <Text>{trip.trip_notes}</Text> : null}
+          {trip.pax_notes ? <Text>{trip.pax_notes}</Text> : null}
+          {trip.meet_and_greet ? <Text>{trip.meet_and_greet === true ? t("trips.meetGreet") : trip.meet_and_greet}</Text> : null}
         </Card>
 
         {scheduled ? (
@@ -247,31 +267,28 @@ export default function DriverTripDetails({ trip }: { trip: DriverTrip }) {
           ) : null}
         </Card>
 
-        {scheduled && !isStandby ? (
-          <Button
-            title={t("trips.cancelTrip")}
-            testID="trip-cancel"
-            loading={busy}
-            disabled={busy}
-            onPress={() => setConfirmCancel(true)}
-            style={{ backgroundColor: colors.error }}
-            textStyle={[s.buttonText, { color: colors.onPrimary }]}
-          />
+        {scheduled && !isStandby && trip.alternate_phone ? (
+          <Button title={t("trips.callAlternate")} onPress={() => void Linking.openURL(`tel:${trip.alternate_phone}`)} />
         ) : null}
+        {scheduled && !isStandby ? <>
+          {error ? <Alert tone="error" message={error} /> : null}
+          {options.filter(option => option !== primary).map(renderAction)}
+        </> : null}
       </ScrollView>
 
-      {scheduled && canNavigate ? (
+      {primary ? (
+        <View testID="trip-action-footer" style={[styles.footer, { backgroundColor: colors.surface }]}>
+          {renderAction(primary)}
+        </View>
+      ) : underway && !isStandby && (trip.dropoff_location || trip.dropoff_label) ? (
         <View style={[styles.footer, { backgroundColor: colors.surface }]}>
           <Button
             testID="driver-trip-navigate"
-            title={t("trips.navigatePickup")}
-            onPress={openNavigation}
+            title={t("trips.navigateDropoff")}
+            onPress={openDropoff}
             textStyle={s.buttonText}
             icon={<SVG.TripIcon name="navigate" color={colors.onPrimary} />}
           />
-          <Text tone="secondary" style={[s.caption, styles.center]}>
-            {t("trips.navigateHint")}
-          </Text>
         </View>
       ) : incomplete ? (
         <View style={[styles.footer, { backgroundColor: colors.surface }]}>
@@ -287,17 +304,7 @@ export default function DriverTripDetails({ trip }: { trip: DriverTrip }) {
         </View>
       ) : null}
 
-      <ConfirmationDialog
-        visible={confirmCancel}
-        onClose={() => setConfirmCancel(false)}
-        title={t("trips.cancelTrip")}
-        message={t("trips.cancelledNote")}
-        confirmLabel={t("trips.cancelTrip")}
-        cancelLabel={t("ui.cancel")}
-        loading={busy}
-        onConfirm={() => void handleCancelTrip()}
-      />
-    </>
+    </KeyboardAvoidingView>
   );
 }
 

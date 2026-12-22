@@ -6,8 +6,7 @@ Keychain driver session into `MainStack`/Home; otherwise it opens `LoginScreen`
 See [Module 2 — Auth Flow](docs/auth-flow.md).
 
 Trips has Completed, Upcoming and Incomplete lists plus status-specific details.
-This is a local-data UI preview with SVG maps; contact, cancel and navigation
-controls show a demo dialog. See [Module 5 — Trips UI](docs/trips.md).
+Trips aur Home existing UI mein driver API, offers aur server actions use karte hain. See [Module 5 — Trips UI](docs/trips.md).
 
 Earnings has All Earnings/Wallet tabs, fixed Day/Week/Month demo periods, a chart
 and wallet cards. Deposit and rate-card actions are preview-only; no payment is
@@ -22,10 +21,7 @@ registration uses email-only sign-up → 4-digit email OTP → conditional mobil
 4-digit phone OTP (when `phone_required: true`) → create password → drive mode
 → Services → Work Preference → driver category checklist/details → Terms + driver submit →
 vehicle category checklist/details + vehicle submit only when `fleet_required: true` → Under review.
-New endpoints require backend migration `0040_driver_fields_step.sql` and deployment
-(currently local-only). `email` and `phone`
-are excluded from `answers` (`first_name`/`last_name` come from dynamic form
-fields). Home rides remain a demo; biometric source remains deferred.
+Resume par POST /driver-registration/form use hota hai. Email aur phone answers sirf configured fields par submit hote hain. Pending application review screen par khulti hai. Menu → Preferences → Dark mode ke neeche Biometric toggle se restart aur background unlock enable hota hai.
 
 Set `DRIVER_API_BASE_URL_DEV`, `DRIVER_API_BASE_URL_PROD` and `UNIRIDE_WORKSPACE`
 using `.env.example`. API origins exclude `/v1`; the client adds it. Registration
@@ -41,7 +37,7 @@ account/email/upload/submission verification requires an authorized test account
 [Module 4 — Home aur Bottom Tabs](docs/main-tabs.md) ·
 [Module 4 — Text Size](docs/text-size.md) ·
 [Module 4 — Menu Details](docs/menu-details.md) ·
-[Module 4 — Home Ride Preview](docs/home-rides.md) ·
+[Module 4 — Home Rides](docs/home-rides.md) ·
 [Module 5 — Trips UI](docs/trips.md) ·
 [Module 6 — Earnings aur Wallet UI](docs/earnings.md) ·
 [Module 7 — Inbox aur Chat UI](docs/inbox.md).

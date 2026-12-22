@@ -1,31 +1,39 @@
 import React, { useState } from 'react';
-import { Keyboard, Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { Button, IconButton, Text } from '@/components/ui';
 import SwipeAction from '@/components/ui/SwipeAction';
 import { useThemeColor } from '@/hooks/useThemeColor';
 import { useAppTranslation, type TranslationKey } from '@/hooks/useAppTranslation';
-import { useHomeRideStore, type RideOffer } from '@/store/homeRideStore';
-import { HOME_PICKUP } from '@/constants/homeMap';
+import type { DriverTrip } from '@/interface/trip.type';
+import { useTripActions } from '@/hooks/useTripActions';
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import type { TRootStack } from '@/interface/navigation.type';
 import { Ionicons } from '@/utils/fontIcon.utils';
 import { fSize, hp, wp } from '@/utils/responsive.utils';
 import { logger } from '@/utils/logger';
-import RideOtpFields from './RideOtpFields';
 
-export default function ActiveRidePanel({ status, offer, showMessage }: {
-  status: 'arriving' | 'otp' | 'started'; offer: RideOffer;
+export default function ActiveRidePanel({ trip, showMessage }: {
+  trip: DriverTrip;
   showMessage: (title: TranslationKey, message: TranslationKey) => void;
 }) {
   const colors = useThemeColor();
   const { t } = useAppTranslation();
-  const arrive = useHomeRideStore(s => s.arrive);
-  const startTrip = useHomeRideStore(s => s.startTrip);
-  const [otp, setOtp] = useState('');
+  const navigation = useNavigation<NavigationProp<TRootStack>>();
+  const { options, now, busy, error, submit } = useTripActions(trip);
+  const option = options.find(item => item.action !== 'no_show');
+  const opens = option?.available_at ? Date.parse(option.available_at) : 0;
+  const status = ['in_progress', 'started'].includes(trip.trip_state) ? 'started'
+    : trip.trip_state === 'arrived' ? 'arrived' : 'arriving';
+  const rider = trip.passenger_name || t('trips.passengersCount', { count: trip.passengers });
+  const coords = status === 'started' ? trip.dropoff_location : trip.pickup_location;
+  const address = status === 'started' ? trip.dropoff_label : trip.pickup_label;
+  const destination = coords ? `${coords.lat},${coords.lng}` : encodeURIComponent(address ?? '');
   const [opening, setOpening] = useState(false);
   const navigate = async () => {
     if (opening) return;
     setOpening(true);
     try {
-      await Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${HOME_PICKUP.latitude},${HOME_PICKUP.longitude}&travelmode=driving&dir_action=navigate`);
+      await Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving&dir_action=navigate`);
     } catch {
       logger.warn('home.navigation.unavailable', { scope: 'home' });
       showMessage('homeRide.navigate', 'homeRide.navigationError');
@@ -36,50 +44,48 @@ export default function ActiveRidePanel({ status, offer, showMessage }: {
       <View style={[styles.handle, { backgroundColor: colors.border }]} />
       <View style={styles.rider}>
         <View style={[styles.avatar, { backgroundColor: colors.surfaceRaised }]}>
-          <Text variant="caption">{offer.rider.split(' ').map(part => part[0]).slice(0, 2).join('')}</Text>
+          <Text variant="caption">{rider.split(' ').map(part => part[0]).slice(0, 2).join('')}</Text>
         </View>
         <View style={styles.copy}>
-          <Text style={styles.name}>{offer.rider}</Text>
-          <View style={styles.rating}>
-            <Ionicons name="star" size={wp('3%')} color={colors.warning} />
-            <Text variant="caption" style={{ color: colors.warning }}>{offer.rating}</Text>
-          </View>
+          <Text style={styles.name}>{rider}</Text>
+          <Text variant="caption">{trip.booking_reference}</Text>
         </View>
         <IconButton accessibilityLabel={t('homeRide.messageRider')}
           onPress={() => showMessage('homeRide.messageRider', 'menu.comingSoon')}
           style={styles.icon} icon={<Ionicons name="chatbubble" size={wp('5%')} color={colors.primary} />} />
-        <IconButton accessibilityLabel={t('homeRide.callRider')}
-          onPress={() => showMessage('homeRide.callRider', 'menu.comingSoon')}
-          style={styles.icon} icon={<Ionicons name="call" size={wp('5%')} color={colors.primary} />} />
+        {trip.passenger_phone ? <IconButton accessibilityLabel={t('homeRide.callRider')}
+          onPress={() => void Linking.openURL(`tel:${trip.passenger_phone}`)}
+          style={styles.icon} icon={<Ionicons name="call" size={wp('5%')} color={colors.primary} />} /> : null}
       </View>
       <View style={[styles.pickup, { backgroundColor: colors.surfaceRaised }]}>
-        <Text variant="caption" tone="secondary">{t('homeRide.pickupAt')}</Text>
-        <Text style={styles.address}>{offer.pickup}</Text>
+        <Text variant="caption" tone="secondary">{t(status === 'started' ? 'trips.navigateDropoff' : 'homeRide.pickupAt')}</Text>
+        <Text style={styles.address}>{address || destination}</Text>
         <View style={[styles.progress, { backgroundColor: colors.border }]}>
           <View style={[styles.progressFill, { backgroundColor: colors.primary, width: status === 'arriving' ? '25%' : '100%' }]} />
         </View>
       </View>
-      {status === 'otp' && <RideOtpFields onChange={setOtp} />}
       {status === 'started' ? (
         <View style={styles.started} accessibilityLiveRegion="polite">
           <Ionicons name="checkmark-circle" size={wp('8%')} color={colors.confirmation} />
           <Text accessibilityRole="header" style={styles.name}>{t('homeRide.started')}</Text>
           <Text variant="caption" tone="secondary" style={styles.center}>{t('homeRide.startedDescription')}</Text>
         </View>
-      ) : status === 'arriving' ? (
+      ) : destination ? (
         <Button title={t('homeRide.navigate')} variant="secondary" loading={opening}
           onPress={() => { void navigate(); }}
           icon={<Ionicons name="navigate" size={wp('4%')} color={colors.textPrimary} />} />
       ) : null}
-      {status !== 'started' && (
-        <SwipeAction label={t(status === 'arriving' ? 'homeRide.arriving' : 'homeRide.startTrip')}
-          accessibilityHint={t('homeRide.swipeHint')} resetKey={status}
-          disabled={status === 'otp' && otp.length !== 4}
-          onComplete={() => {
-            if (status === 'arriving') arrive();
-            else if (startTrip(otp)) Keyboard.dismiss();
-          }} />
-      )}
+      {error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{error}</Text> : null}
+      {opens > now ? <Text tone="secondary">{t('trips.opensAt', { time: new Date(opens).toLocaleString() })}</Text> : null}
+      {option ? (
+        <SwipeAction label={option.label} resetKey={trip.trip_state}
+          accessibilityHint={t('homeRide.swipeHint')} disabled={busy || opens > now}
+          onComplete={() => void submit(option.action)} />
+      ) : null}
+      {options.some(item => item.action === 'no_show') ? (
+        <Button title={t('trips.details')} variant="outline" onPress={() =>
+          navigation.navigate('TripDetailsScreen', { tripId: trip.booking_id })} />
+      ) : null}
     </View>
   );
 }

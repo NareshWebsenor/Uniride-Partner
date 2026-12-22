@@ -32,11 +32,11 @@ test.each([
   expect(errors({ type }, value)).toHaveProperty('field');
 });
 
-test('email and disabled/unknown keys never enter submitted answers', () => {
+test('only the verified email enters configured email fields and disabled/unknown keys are omitted', () => {
   const fields = [field({ key: 'email', type: 'email', required: true }), field({ key: 'hidden', enabled: false })];
   const answers = { email: 'attacker@example.test', hidden: 'private', injected: 'extra' };
   expect(validateAnswers(fields, answers, email)).toEqual({});
-  expect(cleanAnswers(fields, answers, email)).toEqual({});
+  expect(cleanAnswers(fields, answers, email)).toEqual({ email });
 });
 
 test('select values are exact and number answer remains string', () => {
@@ -90,4 +90,10 @@ test('document valid_until rejects past dates and non-expiring uploads omit stal
   expect(validateAnswers(fields, { government_id_valid_until: '2000-01-01' }, email)).toHaveProperty('government_id_valid_until');
   expect(cleanAnswers([field({ key: 'photo', type: 'file', expiry: false })],
     { photo: { name: 'photo.jpg', expires_on: '2000-01-01' } }, email)).toEqual({ photo: { name: 'photo.jpg' } });
+});
+
+test('configured primary tel fields must include a country code', () => {
+  const fields = [field({ key: 'phone', required: true, type: 'tel' })];
+  expect(validateAnswers(fields, { phone: '12345' }, email)).toHaveProperty('phone');
+  expect(cleanAnswers(fields, { phone: '+919876543210' }, email)).toEqual({ phone: '+919876543210' });
 });

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACCESSIBLE, getGenericPassword, resetGenericPassword, setGenericPassword } from 'react-native-keychain';
-import { saveDriverSession, savePendingDriverSession, restoreDriverSession, getDriverSessionToken, clearDriverSession,
+import { saveDriverSession, restoreDriverSession, getDriverSessionToken, clearDriverSession,
   syncDriverProfileCache,
   saveRegistrationCredential, getRegistrationCredential, clearRegistrationCredential } from '@/service/driverSession';
 import { useAuthStore } from '@/store/authStore';
@@ -144,17 +144,8 @@ it('caches driverProfile across restarts and only updates when fields change', a
   expect(useAuthStore.getState().driverProfile).toEqual(activeProfile);
   expect(setGenericPassword).toHaveBeenCalledTimes(1);
 });
-it('promotes registration/verify token into driver session for /driver/me after restart', async () => {
-  await savePendingDriverSession({
-    token: 'signup-verify-token',
-    applicationId: 'app-1',
-    email: 'naresh@gmail.com',
-    name: 'Naresh Di Gaddi',
-    expiresAt: '2099-01-01T00:00:00Z',
-  });
-  expect(await getDriverSessionToken()).toBe('signup-verify-token');
-  useAuthStore.getState().resetUser();
-  expect(await restoreDriverSession()).toBe(true);
-  expect(await getDriverSessionToken()).toBe('signup-verify-token');
-  expect(useAuthStore.getState().driverUser?.email).toBe('naresh@gmail.com');
+it('never uses a registration token as a driver session', async () => {
+  await saveRegistrationCredential({ token: 'invitation', applicationId: 'app', email: 'driver@example.com' });
+  expect(await restoreDriverSession()).toBe(false);
+  expect(await getDriverSessionToken()).toBeNull();
 });

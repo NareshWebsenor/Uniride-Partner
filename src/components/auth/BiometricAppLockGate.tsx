@@ -1,420 +1,163 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import {
-  AppState,
-  BackHandler,
-  StyleSheet,
-  View,
-  type AppStateStatus,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Modal, StyleSheet, View } from 'react-native';
 import Application from '@/navigations/Application';
-import { hasActiveCustomerSession } from '@/service/startup';
+import { useAuthStore } from '@/store/authStore';
+import { clearDriverSession } from '@/service/driverSession';
+import { logoutDriverSession } from '@/service/rest/account';
 import {
   authenticateBiometricAppLock,
   type BiometricFailure,
   readBiometricAppLockPreference,
 } from '@/service/biometricAppLock';
 import { BiometricAppLockContext } from '@/context/BiometricAppLockContext';
-import { BiometricLockModal } from './BiometricLockModal';
+import { BiometricLockScreen } from './BiometricLockScreen';
 import { SplashContent } from '@/screens/splash/SplashScreen';
 import { logger } from '@/utils/logger';
 import { useAppTranslation } from '@/hooks/useAppTranslation';
 
-type GatePhase = 'checking' | 'open' | 'locked';
-
 export function BiometricAppLockGate() {
   const { t } = useAppTranslation();
-  const [phase, setPhase] = useState<GatePhase>('checking');
-  const [applicationMounted, setApplicationMounted] = useState(false);
-  const [enabled, setEnabled] = useState(false);
+  const token = useAuthStore(state => state.token);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<BiometricFailure | null>(null);
-  const [authenticating, setAuthenticating] = useState(false);
-  const [protectedRouteActive, setProtectedRouteActive] = useState(false);
-  const phaseRef = useRef<GatePhase>('checking');
-  const enabledRef = useRef(false);
-  const hasSessionRef = useRef(false);
-  const applicationMountedRef = useRef(false);
-  const initialAppState = AppState.currentState;
-  const appStateRef = useRef<AppStateStatus>(
-    initialAppState === 'background' ||
-      initialAppState === 'inactive' ||
-      initialAppState === 'extension'
-      ? initialAppState
-      : 'active',
-  );
-  const protectedRouteRef = useRef(false);
-  const currentEventRef = useRef<number | null>(null);
-  const nextEventRef = useRef(1);
-  const attemptedEventRef = useRef<number | null>(null);
-  const queuedEventRef = useRef<number | null>(null);
-  const authenticationInFlightRef = useRef(false);
-  const initializedRef = useRef(false);
-  const initializationStartedRef = useRef(false);
-  const mountedRef = useRef(true);
-  const promptCopyRef = useRef({
-    title: '',
-    subtitle: '',
-    cancel: '',
-  });
-  promptCopyRef.current = {
+  const [route, setRoute] = useState<string>();
+  const generation = useRef(0);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  const background = useRef(!foreground);
+  const prompt = useRef({ title: '', subtitle: '', cancel: '' });
+  prompt.current = {
     title: t('appLock.promptTitle'),
     subtitle: t('appLock.promptSubtitle'),
     cancel: t('appLock.promptCancel'),
   };
 
-  const moveTo = useCallback((next: GatePhase) => {
-    phaseRef.current = next;
-    setPhase(next);
+  useEffect(() => {
+    mounted.current = true;
+    let cancelled = false;
+    readBiometricAppLockPreference().then(value => {
+      if (!cancelled) setEnabled(value);
+    }).catch(() => {
+      if (cancelled) return;
+      setEnabled(true);
+      setError('storage');
+      logger.warn('app_lock.preference_failed', { scope: 'security' });
+    });
+    return () => {
+      cancelled = true;
+      mounted.current = false;
+      generation.current++;
+    };
   }, []);
 
-  const setEnabledState = useCallback((next: boolean) => {
-    enabledRef.current = next;
+  const updateEnabled = useCallback((next: boolean) => {
+    // Enabling has already verified the device in the preference handler.
+    setUnlocked(!background.current);
+    setError(null);
     setEnabled(next);
   }, []);
+  const context = useMemo(() => ({ enabled: enabled === true, updateEnabled }), [enabled, updateEnabled]);
 
-  const updateEnabled = useCallback(
-    (next: boolean) => setEnabledState(next),
-    [setEnabledState],
-  );
-
-  const isCurrentForegroundEvent = useCallback(
-    (eventId: number) =>
-      currentEventRef.current === eventId &&
-      appStateRef.current === 'active' &&
-      protectedRouteRef.current &&
-      mountedRef.current,
-    [],
-  );
-
-  const authenticationRef = useRef<(eventId: number) => Promise<void>>(
-    async () => undefined,
-  );
-
-  const redirectToLogin = useCallback(async () => {
-    currentEventRef.current = null;
-    queuedEventRef.current = null;
-    attemptedEventRef.current = null;
-    const { onLogout } = await import('@/utils/helper.utils');
-    const loggedOut = await onLogout();
-    if (loggedOut) {
-      hasSessionRef.current = false;
-      setError(null);
-    } else {
-      setError('sessionInvalid');
-    }
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      // iOS can become inactive for the native biometric sheet itself.
+      if (state === 'background' && !background.current) {
+        background.current = true;
+        generation.current++;
+        setForeground(false);
+        setUnlocked(false);
+        setError(null);
+      } else if (state === 'active' && background.current) {
+        background.current = false;
+        setForeground(true);
+      }
+    });
+    return () => subscription.remove();
   }, []);
 
-  const authenticateEvent = useCallback(
-    async (eventId: number) => {
-      if (!enabledRef.current || !isCurrentForegroundEvent(eventId)) {
-        return;
-      }
-      if (authenticationInFlightRef.current) {
-        queuedEventRef.current = eventId;
-        return;
-      }
-      if (attemptedEventRef.current === eventId) {
-        return;
-      }
-      attemptedEventRef.current = eventId;
-      authenticationInFlightRef.current = true;
-      setAuthenticating(true);
-
-      try {
-        const result = await authenticateBiometricAppLock(
-          promptCopyRef.current,
-        );
-        if (!isCurrentForegroundEvent(eventId)) {
-          return;
-        }
-        if (!result.success) {
-          setError(result.reason);
-          logger.warn('app_lock.authentication_failed', {
-            scope: 'security',
-          });
-          return;
-        }
-
-        const sessionIsActive = await hasActiveCustomerSession();
-        if (!isCurrentForegroundEvent(eventId)) {
-          return;
-        }
-        if (!sessionIsActive) {
-          hasSessionRef.current = false;
-          setError('sessionInvalid');
-          await redirectToLogin();
-          return;
-        }
-
-        hasSessionRef.current = true;
-        setError(null);
-        moveTo('open');
-        logger.info('app_lock.unlocked', { scope: 'security' });
-      } catch {
-        if (isCurrentForegroundEvent(eventId)) {
-          setError('storage');
-          logger.warn('app_lock.session_check_failed', { scope: 'security' });
-        }
-      } finally {
-        authenticationInFlightRef.current = false;
-        if (mountedRef.current) {
-          setAuthenticating(false);
-        }
-        const queuedEvent = queuedEventRef.current;
-        queuedEventRef.current = null;
-        if (
-          queuedEvent !== null &&
-          queuedEvent === currentEventRef.current &&
-          appStateRef.current === 'active' &&
-          protectedRouteRef.current
-        ) {
-          authenticationRef.current(queuedEvent);
-        }
-      }
-    },
-    [isCurrentForegroundEvent, moveTo, redirectToLogin],
-  );
-
-  authenticationRef.current = authenticateEvent;
-
-  const checkSessionAndAuthenticate = useCallback(
-    async (eventId: number) => {
-      if (!enabledRef.current || !isCurrentForegroundEvent(eventId)) {
-        return;
-      }
-      try {
-        const sessionIsActive = await hasActiveCustomerSession();
-        if (!isCurrentForegroundEvent(eventId)) {
-          return;
-        }
-        if (!sessionIsActive) {
-          hasSessionRef.current = false;
-          setError('sessionInvalid');
-          await redirectToLogin();
-          return;
-        }
-        hasSessionRef.current = true;
-        await authenticationRef.current(eventId);
-      } catch {
-        if (isCurrentForegroundEvent(eventId)) {
-          setError('storage');
-        }
-      }
-    },
-    [isCurrentForegroundEvent, redirectToLogin],
-  );
-
-  const beginAuthenticationEvent = useCallback(() => {
-    if (
-      !enabledRef.current ||
-      !initializedRef.current ||
-      !protectedRouteRef.current ||
-      appStateRef.current !== 'active'
-    ) {
-      return;
+  useEffect(() => {
+    if (!token) {
+      generation.current++;
+      setError(null);
+      setUnlocked(false);
+    } else if (route === 'LoginScreen' && !background.current) {
+      // A new password login already verified this driver. A restored session starts on Splash.
+      setUnlocked(true);
     }
-    const eventId = nextEventRef.current++;
-    currentEventRef.current = eventId;
-    setError(null);
-    moveTo('locked');
-    checkSessionAndAuthenticate(eventId);
-  }, [checkSessionAndAuthenticate, moveTo]);
+  }, [token, route]);
 
-  const initializeGate = useCallback(async () => {
-    if (!applicationMountedRef.current) {
-      moveTo('checking');
-    }
+  const locked = Boolean(enabled && token && !unlocked);
+  const authenticate = useCallback(async () => {
+    if (!token || inFlight.current || background.current) return;
+    const event = generation.current;
+    inFlight.current = true;
+    setBusy(true);
     setError(null);
     try {
-      const [lockEnabled, sessionIsActive] = await Promise.all([
-        readBiometricAppLockPreference(),
-        hasActiveCustomerSession(),
-      ]);
-      if (!mountedRef.current) {
-        return;
-      }
-      initializedRef.current = true;
-      setEnabledState(lockEnabled);
-      hasSessionRef.current = sessionIsActive;
-      applicationMountedRef.current = true;
-      setApplicationMounted(true);
-      if (lockEnabled && sessionIsActive) {
-        moveTo('locked');
-        if (
-          protectedRouteRef.current &&
-          appStateRef.current === 'active'
-        ) {
-          beginAuthenticationEvent();
-        }
+      const result = await authenticateBiometricAppLock(prompt.current);
+      const session = useAuthStore.getState();
+      if (!mounted.current || event !== generation.current || session.token !== token) return;
+      if (!session.sessionExpiresAt || session.sessionExpiresAt <= Date.now()) {
+        await clearDriverSession();
+      } else if (result.success) {
+        setUnlocked(true);
+        logger.info('app_lock.unlocked', { scope: 'security' });
       } else {
-        moveTo('open');
+        setError(result.reason);
+        logger.warn('app_lock.authentication_failed', { scope: 'security' });
       }
     } catch {
-      if (!mountedRef.current) {
-        return;
-      }
-      initializedRef.current = true;
-      setEnabledState(true);
-      hasSessionRef.current = true;
-      applicationMountedRef.current = true;
-      setApplicationMounted(true);
-      setError('storage');
-      moveTo('locked');
-      logger.warn('app_lock.startup_check_failed', { scope: 'security' });
-      if (
-        protectedRouteRef.current &&
-        appStateRef.current === 'active'
-      ) {
-        beginAuthenticationEvent();
-      }
+      if (mounted.current && event === generation.current) setError('storage');
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
     }
-  }, [beginAuthenticationEvent, moveTo, setEnabledState]);
-
-  const handleRouteChange = useCallback(
-    (routeName: string | undefined) => {
-      const isProtected =
-        routeName === 'MainStack' || routeName === 'SettingsScreen';
-      const wasProtected = protectedRouteRef.current;
-      protectedRouteRef.current = isProtected;
-      setProtectedRouteActive(isProtected);
-
-      if (routeName === 'AuthStack' || routeName === 'LandingScreen') {
-        hasSessionRef.current = false;
-        if (phaseRef.current === 'locked') {
-          moveTo('open');
-        }
-        return;
-      }
-
-      if (
-        isProtected &&
-        !wasProtected &&
-        enabledRef.current &&
-        initializedRef.current &&
-        appStateRef.current === 'active'
-      ) {
-        beginAuthenticationEvent();
-      }
-    },
-    [beginAuthenticationEvent, moveTo],
-  );
+  }, [token]);
 
   useEffect(() => {
-    mountedRef.current = true;
-    if (!initializationStartedRef.current) {
-      initializationStartedRef.current = true;
-      initializeGate();
+    if (locked && foreground && !busy && !error && route && route !== 'SplashScreen' && route !== 'LoginScreen') {
+      void authenticate();
     }
-    return () => {
-      mountedRef.current = false;
-    };
-  }, [initializeGate]);
+  }, [locked, foreground, busy, error, route, authenticate]);
 
-  useEffect(() => {
-    const onAppStateChange = (nextState: AppStateStatus) => {
-      const previousState = appStateRef.current;
-      appStateRef.current = nextState;
-      if (nextState !== 'active') {
-        if (enabledRef.current && phaseRef.current !== 'checking') {
-          currentEventRef.current = null;
-          attemptedEventRef.current = null;
-          queuedEventRef.current = null;
-          setError(null);
-          moveTo('locked');
-        }
-        return;
+  const login = async () => {
+    if (inFlight.current || !token) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await logoutDriverSession();
+    } catch {
+      logger.warn('app_lock.remote_logout_failed', { scope: 'security' });
+    } finally {
+      try {
+        if (useAuthStore.getState().token === token) await clearDriverSession();
+      } catch {
+        logger.warn('app_lock.session_clear_failed', { scope: 'security' });
       }
-      if (
-        previousState !== 'active' &&
-        enabledRef.current &&
-        initializedRef.current &&
-        phaseRef.current !== 'checking' &&
-        protectedRouteRef.current
-      ) {
-        beginAuthenticationEvent();
-      }
-    };
-    const subscription = AppState.addEventListener('change', onAppStateChange);
-    return () => subscription.remove();
-  }, [beginAuthenticationEvent, moveTo]);
-
-  useEffect(() => {
-    if (phase !== 'locked' || !protectedRouteActive) {
-      return;
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
     }
-    const subscription = BackHandler.addEventListener(
-      'hardwareBackPress',
-      () => true,
-    );
-    return () => subscription.remove();
-  }, [phase, protectedRouteActive]);
+  };
 
-  const retry = useCallback(() => {
-    if (
-      appStateRef.current !== 'active' ||
-      !protectedRouteRef.current ||
-      authenticationInFlightRef.current
-    ) {
-      return;
-    }
-    if (error === 'sessionInvalid') {
-      redirectToLogin();
-      return;
-    }
-    if (error === 'storage') {
-      initializeGate();
-      return;
-    }
-    beginAuthenticationEvent();
-  }, [
-    beginAuthenticationEvent,
-    error,
-    initializeGate,
-    redirectToLogin,
-  ]);
-
-  const contextValue = useMemo(
-    () => ({ enabled, updateEnabled }),
-    [enabled, updateEnabled],
-  );
-
-  const showLock = phase === 'locked' && protectedRouteActive;
-  // Keep Home blocked independently of the retry card. Wait for an unsuccessful
-  // attempt before showing the card, avoiding a flash before the native prompt.
-  const showRetryModal = showLock && !authenticating && error !== null;
-
+  if (enabled === null) return <SplashContent />;
   return (
-    <BiometricAppLockContext.Provider value={contextValue}>
-      <View style={styles.root}>
-        <View
-          style={styles.root}
-          pointerEvents={showLock ? 'none' : 'auto'}
-          accessibilityElementsHidden={showLock}
-          importantForAccessibility={showLock ? 'no-hide-descendants' : 'auto'}
-        >
-          {applicationMounted ? (
-            <Application onRouteChange={handleRouteChange} />
-          ) : (
-            <SplashContent />
-          )}
-        </View>
-        {showRetryModal ? (
-          <BiometricLockModal
-            authenticating={authenticating}
-            error={error}
-            onUnlock={retry}
-          />
-        ) : null}
+    <BiometricAppLockContext.Provider value={context}>
+      <View style={styles.root} pointerEvents={locked ? 'none' : 'auto'}
+        accessibilityElementsHidden={locked}
+        importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}>
+        <Application onRouteChange={setRoute} />
       </View>
+      {locked ? (
+        <Modal visible animationType="none" onRequestClose={() => {}}>
+          <BiometricLockScreen mode="locked" authenticating={busy || !foreground}
+            error={error} onRetry={authenticate} onLogin={login} />
+        </Modal>
+      ) : null}
     </BiometricAppLockContext.Provider>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-});
+const styles = StyleSheet.create({ root: { flex: 1 } });

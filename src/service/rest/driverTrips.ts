@@ -3,6 +3,8 @@ import type {
   DriverCoordinates,
   DriverTrip,
   DriverTripAction,
+  TripActionOption,
+  TripStop,
 } from "@/interface/trip.type";
 import type { RideOffer } from "@/store/homeRideStore";
 import { driverRequest, DriverApiError } from "./driverClient";
@@ -28,7 +30,24 @@ function coords(value: unknown): DriverCoordinates | null {
   return { lat: value.lat, lng: value.lng };
 }
 
-function normalizeTrip(value: unknown): DriverTrip | null {
+function actionOption(value: unknown): value is TripActionOption {
+  return record(value) && nonempty(value.label) &&
+    (value.action === "en_route" || value.action === "arrived" ||
+      value.action === "start" || value.action === "complete" || value.action === "no_show") &&
+    (value.available_at === null || (str(value.available_at) && Number.isFinite(Date.parse(value.available_at))));
+}
+
+function normalizeStop(value: Record<string, unknown>): TripStop {
+  return {
+    label: str(value.label) ? value.label : str(value.address) ? value.address : "",
+    location: coords(value.location),
+    wait_minutes: num(value.wait_minutes) ? value.wait_minutes : undefined,
+    airport: str(value.airport) ? value.airport : undefined,
+    notes: str(value.notes) ? value.notes : undefined,
+  };
+}
+
+function normalizeTrip(value: unknown, history: boolean): DriverTrip | null {
   if (
     !record(value) ||
     !nonempty(value.booking_id) ||
@@ -36,7 +55,14 @@ function normalizeTrip(value: unknown): DriverTrip | null {
   ) {
     return null;
   }
+  const active = !history && value.role === "driver";
   return {
+    next_actions: active && Array.isArray(value.next_actions) ? value.next_actions.filter(actionOption) : [],
+    stops: Array.isArray(value.stops) ? value.stops.filter(record).map(normalizeStop) : [],
+    trip_notes: str(value.trip_notes) ? value.trip_notes : undefined,
+    pax_notes: str(value.pax_notes) ? value.pax_notes : undefined,
+    meet_and_greet: str(value.meet_and_greet) || typeof value.meet_and_greet === "boolean" ? value.meet_and_greet : undefined,
+    alternate_phone: active && nonempty(value.alternate_phone) ? value.alternate_phone : undefined,
     booking_id: value.booking_id,
     booking_reference: nonempty(value.booking_reference)
       ? value.booking_reference
@@ -50,7 +76,7 @@ function normalizeTrip(value: unknown): DriverTrip | null {
     dropoff_location: coords(value.dropoff_location),
     trip_state: value.trip_state,
     passenger_name: str(value.passenger_name) ? value.passenger_name : null,
-    passenger_phone: str(value.passenger_phone) ? value.passenger_phone : null,
+    passenger_phone: active && nonempty(value.passenger_phone) ? value.passenger_phone : null,
     passengers: num(value.passengers) ? value.passengers : 0,
     luggage: num(value.luggage) ? value.luggage : 0,
     arrived_at: str(value.arrived_at) ? value.arrived_at : null,
@@ -72,13 +98,7 @@ function extractList(result: unknown, keys: string[]): unknown[] | null {
 
 function normalizeOffer(value: unknown): RideOffer | null {
   if (!record(value)) return null;
-  const id = nonempty(value.offer_id)
-    ? value.offer_id
-    : nonempty(value.booking_id)
-    ? value.booking_id
-    : nonempty(value.id)
-    ? value.id
-    : "";
+  const id = nonempty(value.offer_id) ? value.offer_id : "";
   const expiresAtRaw = value.expires_at;
   const expiresAt = num(expiresAtRaw)
     ? expiresAtRaw
@@ -94,8 +114,12 @@ function normalizeOffer(value: unknown): RideOffer | null {
       : Math.max(1000, expiresAt - Date.now());
   return {
     id,
-    fare: num(value.fare) ? value.fare : 0,
-    currency: nonempty(value.currency) ? value.currency : "USD",
+    bookingReference: str(value.booking_reference) ? value.booking_reference : undefined,
+    pickupAt: str(value.pickup_at) ? value.pickup_at : undefined,
+    passengers: num(value.passengers) ? value.passengers : undefined,
+    distanceM: num(value.distance_m) ? value.distance_m : undefined,
+    fare: num(value.fare) ? value.fare : undefined,
+    currency: nonempty(value.currency) ? value.currency : undefined,
     pickup: str(value.pickup_label)
       ? value.pickup_label
       : str(value.pickup)
@@ -111,7 +135,7 @@ function normalizeOffer(value: unknown): RideOffer | null {
       : str(value.rider)
       ? value.rider
       : "",
-    rating: str(value.rating) ? value.rating : "5.0",
+    rating: str(value.rating) ? value.rating : undefined,
     durationMs,
     expiresAt,
   };
@@ -151,19 +175,26 @@ export async function getDriverTrips(
   history = false,
   signal?: AbortSignal,
 ): Promise<DriverTrip[]> {
+  return (await getDriverTripPage(history, 1, signal)).items;
+}
+
+export async function getDriverTripPage(history: boolean, page: number, signal?: AbortSignal) {
   const result = await driverRequest<unknown>(ENDPOINTS.DRIVER_TRIPS.LIST, {
     method: "GET",
-    params: history ? { history: true } : undefined,
+    params: { page, page_size: 20, ...(history ? { history: true } : {}) },
     authenticated: true,
     signal,
   });
-  console.log("driverTrips", result);
+
 
   const list = extractList(result, ["trips", "items", "data"]);
   if (!list) throw new DriverApiError(200, "invalid_response");
-  return list
-    .map(normalizeTrip)
+  const items = list
+    .map(item => normalizeTrip(item, history))
     .filter((item): item is DriverTrip => item !== null);
+  const size = record(result) && num(result.page_size) ? result.page_size : 20;
+  const hasMore = list.length > 0 && record(result) && num(result.total) && size * page < result.total;
+  return { items, hasMore };
 }
 
 /** Loads active ride offers from /v1/driver-trips/offers. */
@@ -176,7 +207,7 @@ export async function getDriverOffers(
     signal,
   });
   const list = extractList(result, ["offers", "items", "data"]);
-  if (!list) return [];
+  if (!list) throw new DriverApiError(200, "invalid_response");
   return list
     .map(normalizeOffer)
     .filter((item): item is RideOffer => item !== null);
@@ -192,11 +223,16 @@ export type CompleteMetrics = {
 export async function sendDriverTripAction(
   bookingId: string,
   action: DriverTripAction,
-  metrics?: CompleteMetrics,
+  payload?: CompleteMetrics | string,
   idempotencyKey = createIdempotencyKey(),
   signal?: AbortSignal,
 ): Promise<unknown> {
   if (!bookingId.trim()) throw new DriverApiError(0, "invalid_path");
+  const reason = typeof payload === "string" ? payload.trim() : "";
+  if (action === "no_show" && (!reason || reason.length > 1000)) {
+    throw new DriverApiError(0, "invalid_reason");
+  }
+  const metrics = typeof payload === "object" ? payload : undefined;
   const includeMetrics =
     action === "complete" &&
     metrics !== undefined &&
@@ -210,7 +246,7 @@ export async function sendDriverTripAction(
         duration_minutes: metrics.duration_minutes,
         waiting_minutes: metrics.waiting_minutes,
       }
-    : { action };
+    : action === "no_show" ? { action, reason } : { action };
   return driverRequest<unknown>(ENDPOINTS.DRIVER_TRIPS.ACTION(bookingId), {
     method: "POST",
     body,
@@ -218,4 +254,16 @@ export async function sendDriverTripAction(
     headers: { "Idempotency-Key": idempotencyKey },
     signal,
   });
+}
+
+export async function respondToOffer(id: string, action: 'accept' | 'decline', key: string) {
+  if (!id.trim()) throw new DriverApiError(0, 'invalid_path');
+  const result = await driverRequest(ENDPOINTS.DRIVER_TRIPS.RESPOND(id), {
+    method: 'POST', authenticated: true, body: { action },
+    headers: { 'Idempotency-Key': key },
+  });
+  if (!record(result) || !nonempty(result.booking_id) || !nonempty(result.state)) {
+    throw new DriverApiError(200, 'invalid_response');
+  }
+  return result.booking_id;
 }

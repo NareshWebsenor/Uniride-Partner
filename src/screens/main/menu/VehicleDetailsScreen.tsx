@@ -23,6 +23,9 @@ export default function VehicleDetailsScreen() {
   const navigation = useNavigation();
   const driverProfile = useAuthStore((state) => state.driverProfile);
   const serverVehicle = driverProfile?.vehicle;
+  const others = driverProfile?.other_vehicles?.filter(item =>
+    !item.vehicle_id || item.vehicle_id !== serverVehicle?.vehicle_id,
+  ) ?? [];
   const token = useAuthStore((state) => state.token);
   const vehicle = useDriverOnboardingStore((state) => state.vehicle);
   const vehicleType = useDriverOnboardingStore((state) => state.vehicleType);
@@ -161,7 +164,7 @@ export default function VehicleDetailsScreen() {
             </Text>
           </View>
         </>
-      ) : available ? (
+      ) : others.length ? null : available ? (
         <>
           <DetailCard>
             <View style={styles.identity}>
@@ -239,6 +242,19 @@ export default function VehicleDetailsScreen() {
           <Text>{t("menuDocuments.addVehicleFirst")}</Text>
         </Modal>
       )}
+      {others.map((item, index) => (
+        <DetailCard key={item.vehicle_id ?? item.registration_number ?? index}>
+          <View style={styles.copy}>
+            <Text tone="secondary" style={styles.caption}>{t('menuProfile.otherVehicle')}</Text>
+            <Text style={styles.vehicleName}>{formatServerVehicleTitle(item)}</Text>
+            {item.registration_number && item.registration_number !== formatServerVehicleTitle(item)
+              ? <Text style={styles.value}>{item.registration_number}</Text> : null}
+            {item.insurance?.expires_on ? (
+              <Text style={styles.caption}>{t('menuProfile.insuranceExpiry', { value: item.insurance.expires_on })}</Text>
+            ) : null}
+          </View>
+        </DetailCard>
+      ))}
     </MenuDetailLayout>
   );
 }

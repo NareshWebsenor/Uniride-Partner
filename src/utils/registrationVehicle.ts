@@ -3,6 +3,7 @@ import type {
   RegistrationForm,
   Vehicle,
   VehicleDocument,
+  VehicleDocumentPart,
   VehicleDraft,
   VehicleField,
   VehicleOptions,
@@ -40,6 +41,10 @@ export function emptyVehicleDraft(): VehicleDraft {
     documents: {},
     details: {},
   };
+}
+
+export function requiresVehiclePart(field: VehicleField, part: VehicleDocumentPart, started: boolean) {
+  return field.required || (started && ["number", "valid_until", "file"].includes(part));
 }
 
 export function validateVehicle(
@@ -144,7 +149,7 @@ export function validateVehicle(
         const key = `documents.${field.key}.${part}`;
         const partValue = document[part];
         if (!present(partValue)) {
-          if (field.required || !["issue_date", "authority"].includes(part))
+          if (requiresVehiclePart(field, part, started))
             errors[key] = required;
           continue;
         }

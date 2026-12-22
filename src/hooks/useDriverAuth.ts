@@ -17,7 +17,6 @@ import {
   clearRegistrationCredential,
   getRegistrationCredential,
   saveDriverSession,
-  savePendingDriverSession,
   saveRegistrationCredential,
 } from "@/service/driverSession";
 import {
@@ -68,20 +67,7 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
     state: ApplicationState,
     applicationId: string,
     applicationEmail: string,
-    sessionCredential?: RegistrationCredential,
   ) => {
-    if (
-      (state === "pending_review" || state === "activation_pending") &&
-      sessionCredential?.token &&
-      typeof savePendingDriverSession === "function"
-    ) {
-      await savePendingDriverSession({
-        token: sessionCredential.token,
-        applicationId: applicationId || sessionCredential.applicationId,
-        email: applicationEmail || sessionCredential.email,
-        expiresAt: sessionCredential.expiresAt,
-      });
-    }
     await clearRegistrationCredential();
     verifiedCredential.current = null;
     if (state === "active") {
@@ -94,23 +80,21 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
     } else if (state === "pending_review" || state === "activation_pending") {
       await saveRegistrationStatus(applicationId, applicationEmail, state);
       if (mounted.current) navigation.reset({ index: 0, routes: [{
-        name: "MainStack",
+        name: "RegistrationStatusScreen", params: { state, email: applicationEmail },
       }] });
     }
   };
 
   const resumeRegistration = async (credential: RegistrationCredential) => {
-    const form = await loadRegistrationForm(credential.token);
+    const form = await loadRegistrationForm(credential.token, "resume");
     if (!mounted.current) return;
     if (form.state !== "invited" && form.state !== "changes_requested") {
-      await openStatus(form.state, form.application_id, form.email, {
-        ...credential,
-        ...(form.expires_at ? { expiresAt: form.expires_at } : {}),
-      });
+      await openStatus(form.state, form.application_id, form.email);
       return;
     }
     const refreshed: RegistrationCredential = {
       ...credential,
+      ...(form.state === "changes_requested" && form.reason ? { correctionReason: form.reason } : {}),
       passwordSet: form.password_set ?? credential.passwordSet ?? false,
       phoneRequired: form.phone_required ?? credential.phoneRequired ?? false,
       phoneVerified: form.phone_verified ?? credential.phoneVerified ?? false,
@@ -154,7 +138,7 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
             index: 0,
             routes: [
               {
-                name: "MainStack",
+                name: "RegistrationStatusScreen", params: { state: saved.status, email: saved.email },
               },
             ],
           });
@@ -264,6 +248,7 @@ export function useDriverAuth(params: TRootStack["LoginScreen"]) {
           token: response.token,
           applicationId: response.application_id,
           email,
+          ...(response.state === "changes_requested" && response.reason ? { correctionReason: response.reason } : {}),
           phoneRequired: response.phone_required,
           phoneVerified: response.phone_verified,
         };

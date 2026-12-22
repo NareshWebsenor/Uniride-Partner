@@ -33,6 +33,7 @@ import { useAuthStore } from '@/store/authStore';
 import { driverErrorMessage } from '@/utils/driverApiError';
 import {
   buildProfilePatch,
+  profileDetails,
   initialEditProfileForm,
   validateProfilePatch,
   type AddressFormValues,
@@ -87,7 +88,26 @@ export default function EditProfileScreen() {
   );
   const hasChanges = Object.keys(patch).length > 0;
 
+  const details = profileDetails(driverProfile);
+  const workType = (type?: string | null) =>
+    type === 'salary' || type === 'freelance' || type === 'salary_commission'
+      ? t(`driverRegistration.driverTypes.${type}`) : type;
+  const services = (items?: string[]) => items?.map(item =>
+    item === 'ride' || item === 'chauffeur' ? t(`driverRegistration.services.${item}`) : item,
+  ).join(', ');
+  const driveMode = driverProfile?.drive_mode === 'own_vehicle' ? t('driverRegistration.ownVehicle')
+    : driverProfile?.drive_mode === 'fleet_partner' ? t('driverRegistration.companyVehicle') : undefined;
+  const accountRows = {
+    work: [workType(driverProfile?.driver_type), driveMode,
+      services(driverProfile?.service_eligibility)].filter(Boolean).join(' · '),
+    preferred: [workType(driverProfile?.preferences?.driver_type), services(driverProfile?.preferences?.services)]
+      .filter(Boolean).join(' · '),
+    ...details,
+  };
+
   const genderOptions = useMemo(() => {
+    const configured = driverProfile?.gender_options;
+    if (configured?.length) return configured.map(value => ({ label: value, value }));
     const base = [
       { label: t('menuProfile.genderMale'), value: 'Male' },
       { label: t('menuProfile.genderFemale'), value: 'Female' },
@@ -97,7 +117,7 @@ export default function EditProfileScreen() {
       return [...base, { label: form.gender, value: form.gender }];
     }
     return base;
-  }, [form.gender, t]);
+  }, [driverProfile?.gender_options, form.gender, t]);
 
   const updateField = <K extends Exclude<keyof EditProfileFormValues, 'address'>>(
     key: K,
@@ -289,6 +309,13 @@ export default function EditProfileScreen() {
             onPress={() => setSheetOpen(true)}
           />
         </View>
+        {(['work', 'preferred', 'zones', 'compensation', 'bank', 'tax'] as const).map(key =>
+          accountRows[key] ? (
+            <Text key={key} tone="secondary" style={styles.caption}>
+              {t(`menuProfile.${key}`, { value: accountRows[key] })}
+            </Text>
+          ) : null,
+        )}
       </DetailCard>
 
       <Text tone="secondary" style={styles.hint}>

@@ -26,7 +26,7 @@ function driverCategory(key: string): DriverCategoryId {
 export function groupDriverFields(fields: RegistrationField[]): RegistrationCategory<RegistrationField>[] {
   const groups = new Map<string, RegistrationCategory<RegistrationField>>();
   for (const field of fields) {
-    if (!field.enabled || field.key === 'email' || field.key === 'accept_terms' || isLocalOnlyPhoneField(field)) continue;
+    if (!field.enabled || (field.key === 'email' && field.type !== 'email') || field.key === 'accept_terms' || isLocalOnlyPhoneField(field)) continue;
     const id = driverCategory(field.key);
     const group: RegistrationCategory<RegistrationField> = groups.get(id) ?? {
       id, titleKey: `driverRegistration.categories.${id}`, fields: [],

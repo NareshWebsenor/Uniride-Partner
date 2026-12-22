@@ -1,3 +1,4 @@
+import { isDriverAvailabilityStatus } from '@/interface/driverRegistration.type';
 import type {
   Answer,
   ApplicationState,
@@ -354,10 +355,11 @@ export function normalizeDriverProfile(result: unknown): DriverProfile | null {
     ...(str(source.last_name) ? { last_name: source.last_name } : {}),
     ...(source.phone === null || str(source.phone) ? { phone: source.phone } : {}),
     ...(nullableText(source.date_of_birth) ? { date_of_birth: source.date_of_birth as string | null } : {}),
+    ...(Array.isArray(source.gender_options) ? { gender_options: source.gender_options.filter(text) } : {}),
     ...(nullableText(source.gender) ? { gender: source.gender as string | null } : {}),
     ...(photo !== undefined ? { photo } : {}),
     ...(str(source.status) ? { status: source.status } : {}),
-    ...(str(source.availability) ? { availability: source.availability } : {}),
+    ...(isDriverAvailabilityStatus(source.availability) ? { availability: source.availability } : {}),
     ...(nullableText(source.availability_changed_at) ? { availability_changed_at: source.availability_changed_at as string | null } : {}),
     ...(str(source.driver_type) ? { driver_type: source.driver_type } : {}),
     ...(nullableText(source.drive_mode) ? { drive_mode: source.drive_mode as string | null } : {}),

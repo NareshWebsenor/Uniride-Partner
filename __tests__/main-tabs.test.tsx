@@ -7,6 +7,7 @@ import {
 } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import i18n from "@/localizations";
+import { ToastProvider } from "@/components/ui";
 import MainTabs from "@/navigations/MainTabs";
 import BottomTabBar from "@/components/ui/BottomTabBar";
 import type { TMainTabs } from "@/interface/navigation.type";
@@ -25,7 +26,7 @@ test("opens Home, switches all five tabs and returns Home on back", async () => 
     tree = Renderer.create(
       <SafeAreaProvider>
         <NavigationContainer ref={navigation}>
-          <MainTabs />
+          <ToastProvider><MainTabs /></ToastProvider>
         </NavigationContainer>
       </SafeAreaProvider>
     );
@@ -86,7 +87,7 @@ test("honors prevented tab presses, long presses and live language/theme changes
     tree = Renderer.create(
       <SafeAreaProvider>
         <NavigationContainer ref={navigation}>
-          <MainTabs />
+          <ToastProvider><MainTabs /></ToastProvider>
         </NavigationContainer>
       </SafeAreaProvider>
     );

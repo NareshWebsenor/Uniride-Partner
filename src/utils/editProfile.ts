@@ -139,12 +139,10 @@ export function validateProfilePatch(
   if (patch.date_of_birth !== undefined) {
     const dob = parseLocalDate(patch.date_of_birth);
     if (!dob) return 'menuProfile.invalidDob';
-    const minDob = new Date(
-      now.getFullYear() - 16,
-      now.getMonth(),
-      now.getDate(),
-    );
-    if (dob > minDob) return 'menuProfile.invalidDob';
+    const beforeBirthday = now.getMonth() < dob.getMonth() ||
+      (now.getMonth() === dob.getMonth() && now.getDate() < dob.getDate());
+    const age = now.getFullYear() - dob.getFullYear() - Number(beforeBirthday);
+    if (age < 16 || age > 100) return 'menuProfile.invalidDob';
   }
   if (patch.address !== undefined) {
     const { line1, city, country } = patch.address;
@@ -153,4 +151,32 @@ export function validateProfilePatch(
     }
   }
   return null;
+}
+
+// Never render arbitrary bank or compensation objects returned by a workspace.
+function maskedSuffix(value: unknown) {
+  const compact = str(value).replace(/[\s-]/g, '');
+  if (compact.length <= 4) return '';
+  return '••••' + compact.slice(-4);
+}
+
+export function profileDetails(profile: DriverProfile | null) {
+  const bank = profile?.bank_account;
+  const pay = profile?.compensation;
+  const salary = pay?.base_salary ?? pay?.salary;
+  const commission = pay?.commission_percent ?? pay?.commission_percentage;
+  const zones = profile?.zones?.map(zone => {
+    if (zone && typeof zone === 'object' && 'name' in zone) return str(zone.name);
+    return str(zone);
+  }).filter(Boolean).join(', ');
+  return {
+    zones,
+    compensation: [
+      str(pay?.label) || str(pay?.name),
+      typeof salary === 'number' ? [salary, str(pay?.currency)].join(' ').trim() : '',
+      typeof commission === 'number' ? `${commission}%` : '',
+    ].filter(Boolean).join(' · '),
+    bank: maskedSuffix(bank?.masked_account_number ?? bank?.account_number_masked ?? bank?.account_number),
+    tax: maskedSuffix(profile?.tax_id),
+  };
 }

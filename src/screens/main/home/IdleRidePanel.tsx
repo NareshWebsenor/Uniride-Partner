@@ -1,3 +1,5 @@
+import { useTripsStore } from '@/store/tripsStore';
+import { useAuthStore } from '@/store/authStore';
 import { canDriverGoOnline } from '@/utils/driverAccess';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -15,20 +17,21 @@ export default function IdleRidePanel({ online }: { online: boolean }) {
   const { t } = useAppTranslation();
   const pending = useHomeRideStore(s => s.availabilityPending);
   const setAvailability = useHomeRideStore(s => s.setAvailability);
+  const onTrip = useAuthStore(state => state.driverProfile?.availability === 'on_trip');
   const stats = [
-    { icon: 'wallet-outline', value: '$120', label: t('homeRide.earned') },
-    { icon: 'car-outline', value: '5', label: t('homeRide.trips') },
-    { icon: 'time-outline', value: t('homeRide.duration'), label: t('homeRide.onlineTime') },
+    { icon: 'wallet-outline', value: '—', label: t('homeRide.earned') },
+    { icon: 'car-outline', value: '—', label: t('homeRide.trips') },
+    { icon: 'time-outline', value: '—', label: t('homeRide.onlineTime') },
   ] as const;
   return (
     <View style={styles.content} testID={online ? 'home-online' : 'home-offline'}>
       <View style={styles.copy}>
         <Text accessibilityRole="header" style={styles.title}>
-          {t(online ? 'homeRide.onlineTitle' : 'homeRide.offlineTitle')}
+          {t(onTrip ? 'homeRide.onTrip' : online ? 'homeRide.onlineTitle' : 'homeRide.offlineTitle')}
         </Text>
-        <Text variant="caption" tone="secondary">
+        {!onTrip && <Text variant="caption" tone="secondary">
           {t(online ? 'homeRide.onlineDescription' : 'homeRide.offlineDescription')}
-        </Text>
+        </Text>}
       </View>
       <View style={styles.stats}>
         {stats.map(stat => (
@@ -39,7 +42,7 @@ export default function IdleRidePanel({ online }: { online: boolean }) {
           </View>
         ))}
       </View>
-      <Button
+      {!onTrip && <Button
         title={t(online ? 'homeRide.goOffline' : 'homeRide.goOnline')}
         loading={pending}
         disabled={pending}
@@ -51,6 +54,7 @@ export default function IdleRidePanel({ online }: { online: boolean }) {
           }
           try {
             await setAvailability(online ? 'offline' : 'available');
+            if (!online) void useTripsStore.getState().refreshAll({ silent: true });
           } catch (error) {
             toast.show(driverErrorMessage(error), 'error');
           }
@@ -58,7 +62,7 @@ export default function IdleRidePanel({ online }: { online: boolean }) {
         style={{ backgroundColor: online ? colors.textSecondary : colors.driverAvailable }}
         textStyle={{ color: colors.onDriverAvailable }}
         icon={<Ionicons name="car-sport-outline" size={wp('5%')} color={colors.onDriverAvailable} />}
-      />
+      />}
     </View>
   );
 }

@@ -40,6 +40,7 @@ import {
   preferredDriverType,
 } from "./registrationResponse";
 import { isRegistrationPhoneKey } from "@/utils/registrationContact";
+import { passwordRules } from "@/utils/authPreview";
 
 const AUTH_REQUEST = { api: "driver" } as const;
 const MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
@@ -158,6 +159,8 @@ export async function setRegistrationPassword(
   token: string,
   password: string,
 ): Promise<{ password_set: true }> {
+  if (!Object.values(passwordRules(password)).every(Boolean))
+    throw new DriverApiError(400, "invalid_password");
   const result = await _makeAxiosPostRequest(
     ENDPOINTS.DRIVER_REGISTRATION.PASSWORD,
     { token, password },
@@ -215,19 +218,44 @@ export async function saveRegistrationPreferences(
   };
 }
 
+async function loadApplicationState(token: string) {
+  const response = await _makeAxiosPostRequest(
+    ENDPOINTS.DRIVER_REGISTRATION.FORM,
+    { token },
+    AUTH_REQUEST,
+  );
+  if (!record(response)) return invalid();
+  return response;
+}
+
 export async function loadRegistrationForm(
   token: string,
+  mode: "resume" | "fields" = "fields",
 ): Promise<RegistrationForm> {
-  const received = await _makeAxiosGetRequest(
+  // Resume is permitted before password setup, when driver fields may be locked.
+  if (mode === "resume") {
+    const application = await loadApplicationState(token);
+    return normalizeRegistrationForm({ ...application, fields: [], answers: {} });
+  }
+  const schema = await _makeAxiosGetRequest(
     ENDPOINTS.DRIVER_REGISTRATION.DRIVER_FIELDS,
     {},
     { ...AUTH_REQUEST, headers: { "X-Driver-Invitation": token } },
   );
 
+  if (!record(schema) || !Array.isArray(schema.fields) || !record(schema.answers))
+    return invalid();
+  // Some workspaces return the schema alone, others include application state.
+  const application = schema.state === undefined || schema.email === undefined
+    ? await loadApplicationState(token)
+    : {};
+  return normalizeRegistrationForm({ ...application, ...schema });
+}
+
+function normalizeRegistrationForm(received: Record<string, unknown>): RegistrationForm {
   if (
-    !record(received) ||
-    typeof received.fleet_required !== "boolean" ||
-    typeof received.driver_fields_submitted !== "boolean" ||
+    (received.fleet_required !== undefined && typeof received.fleet_required !== "boolean") ||
+    (received.driver_fields_submitted !== undefined && typeof received.driver_fields_submitted !== "boolean") ||
     !Array.isArray(received.fields) ||
     !record(received.answers)
   )
@@ -312,13 +340,13 @@ export async function saveRegistrationVehicle(
 export async function submitRegistration(
   payload: SubmitPayload,
 ): Promise<SubmitResponse> {
-  // Email and phone are owned by dedicated endpoints and must not enter form answers.
+  // Only explicitly configured contact controls can duplicate verified credentials.
   const answers = Object.fromEntries(
     Object.entries(payload.answers).filter(
       ([key]) =>
-        key !== "email" &&
         key !== "accept_terms" &&
-        !isRegistrationPhoneKey(key),
+        ((key !== "email" && !isRegistrationPhoneKey(key)) ||
+          payload.contactKeys?.includes(key)),
     ),
   );
 
@@ -346,17 +374,29 @@ export async function submitRegistration(
 }
 
 export async function getDriverProfile(): Promise<DriverProfile> {
-  console.log("12345r");
-
   const result = await _makeAxiosGetRequest(
     ENDPOINTS.DRIVER.ME,
     {},
     { ...AUTH_REQUEST, authenticated: true },
   );
-  console.log("profile-->", result);
 
   const profile = normalizeDriverProfile(result);
   return profile ?? invalid();
+}
+
+export async function activateDriver(
+  token: string,
+  password: string,
+  acceptTerms: boolean,
+): Promise<void> {
+  if (!token.trim() || password.length < 12 || !acceptTerms)
+    throw new DriverApiError(400, "invalid_activation");
+  await _makeAxiosPostRequest(
+    ENDPOINTS.DRIVER_AUTH.ACTIVATE,
+    { token, password, accept_terms: true },
+    AUTH_REQUEST,
+  );
+  logger.info("driver.activation_completed", { scope: "auth" });
 }
 
 export async function loginDriver(
@@ -368,7 +408,6 @@ export async function loginDriver(
     { email, password },
     AUTH_REQUEST,
   );
-  console.log("login-->", result);
 
   if (
     !record(result) ||
@@ -376,15 +415,24 @@ export async function loginDriver(
     result.token_type !== "Bearer" ||
     !number(result.expires_in) ||
     result.expires_in <= 0 ||
-    !isDriverUser(result.user)
+    !record(result.user)
   )
     return invalid();
-  if (result.user.mfa_required) throw new DriverApiError(403, "mfa_required");
+  const user = {
+    id: result.user.driver_id,
+    email,
+    name: "",
+    permissions: [],
+    mfa_required: false,
+    ...result.user,
+  };
+  if (!isDriverUser(user)) return invalid();
+  if (user.mfa_required) throw new DriverApiError(403, "mfa_required");
   return {
     session: result.session,
     token_type: "Bearer",
     expires_in: result.expires_in,
-    user: result.user,
+    user,
   };
 }
 
@@ -453,7 +501,7 @@ async function uploadViaNativeUriFetch(
     throw new DriverApiError(
       fallbackRes.status,
       typeof errObj.code === "string" ? errObj.code : "request_failed",
-      msg,
+      msg, undefined, typeof errObj.request_id === 'string' ? errObj.request_id : undefined,
     );
   }
   return parsed;
@@ -539,7 +587,6 @@ export async function uploadRegistrationFile(
     logger.warn("driver_upload.failed", {
       scope: "upload",
       status: failure instanceof DriverApiError ? failure.status : 0,
-      code: failure instanceof DriverApiError ? failure.code : "unknown",
     });
     throw failure;
   } finally {

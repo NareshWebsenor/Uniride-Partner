@@ -7,7 +7,6 @@ import { useRetryCountdown } from '@/hooks/useRetryCountdown';
 import {
   clearRegistrationCredential,
   getRegistrationCredential,
-  savePendingDriverSession,
   saveRegistrationCredential,
 } from '@/service/driverSession';
 import {
@@ -24,6 +23,7 @@ import {
   saveRegistrationStatus,
   useRegistrationStore,
 } from '@/store/registrationStore';
+import { configuredContact } from '@/utils/registrationContact';
 import { cleanAnswers, validateAnswers } from '@/utils/registrationValidation';
 import {
   buildVehicle,
@@ -132,9 +132,16 @@ export function useDriverRegistration() {
   };
 
   const applyForm = async (response: RegistrationForm) => {
-    await beginRegistrationDraft(response);
+    const saved = credentialRef.current;
+    const answers = { ...response.answers };
+    for (const field of response.fields.filter(configuredContact)) {
+      if (field.type === 'tel' && saved?.phoneVerified && saved.phone)
+        answers[field.key] = saved.phone;
+    }
+    const restored = { ...response, answers, reason: response.reason ?? saved?.correctionReason ?? null };
+    await beginRegistrationDraft(restored);
     if (!active.current) return;
-    setForm(response);
+    setForm(restored);
     setAgreed(response.terms_accepted === true);
   };
 
@@ -153,22 +160,12 @@ export function useDriverRegistration() {
 
   const finishRegistration = async (id: string, email: string) => {
     const summary = form && draft ? registrationSummary(form, draft, options) : undefined;
-    const activeCred = credentialRef.current ?? credential;
-    if (activeCred?.token && typeof savePendingDriverSession === 'function') {
-      await savePendingDriverSession({
-        token: activeCred.token,
-        applicationId: id || activeCred.applicationId,
-        email: email || activeCred.email,
-        name: summary?.name,
-        expiresAt: activeCred.expiresAt,
-      });
-    }
     // Persist the terminal state before deleting the consumed invitation.
     await saveRegistrationStatus(id, email, 'pending_review', summary);
     await clearRegistrationCredential();
     if (active.current) navigation.reset({
       index: 0,
-      routes: [{ name: 'MainStack' }],
+      routes: [{ name: 'RegistrationStatusScreen', params: { state: 'pending_review', email } }],
     });
   };
 
@@ -195,14 +192,6 @@ export function useDriverRegistration() {
         response.state === 'pending_review' ||
         response.state === 'activation_pending'
       ) {
-        if (typeof savePendingDriverSession === 'function') {
-          await savePendingDriverSession({
-            token: saved.token,
-            applicationId: response.application_id || saved.applicationId,
-            email: response.email || saved.email,
-            expiresAt: response.expires_at ?? saved.expiresAt,
-          });
-        }
         await saveRegistrationStatus(
           response.application_id,
           response.email,
@@ -210,7 +199,7 @@ export function useDriverRegistration() {
         );
         await clearRegistrationCredential();
         if (active.current) {
-          navigation.replace('MainStack');
+          navigation.replace('RegistrationStatusScreen', { state: response.state, email: response.email });
         }
         return;
       }
@@ -368,8 +357,10 @@ export function useDriverRegistration() {
         return;
       }
       void run(async () => {
+        const contactKeys = form.fields.filter(configuredContact).map(field => field.key);
         const response = await submitRegistration({
           token: credential.token,
+          ...(contactKeys.length ? { contactKeys } : {}),
           answers: cleanAnswers(form.fields, draft.answers, form.email),
           accept_terms: true,
         });

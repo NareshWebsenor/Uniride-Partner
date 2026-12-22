@@ -105,7 +105,7 @@ export function resolveDriverAssetSource(
   } else if (DRIVER_BASE_URL) {
     uri = `${DRIVER_BASE_URL}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
   }
-  if (!uri) return null;
+  if (!DRIVER_BASE_URL || !uri.startsWith(`${DRIVER_BASE_URL}/`) || /[\\\r\n]/.test(uri)) return null;
   const headers: Record<string, string> = {};
   if (DRIVER_WORKSPACE) headers["X-Uniride-Workspace"] = DRIVER_WORKSPACE;
   if (token) headers.Authorization = `Bearer ${token}`;

@@ -1,6 +1,7 @@
 import { driverClient } from '@/service/rest/driverClient';
 import {
   getDriverOffers,
+  respondToOffer,
   getDriverTrips,
   sendDriverTripAction,
 } from '@/service/rest/driverTrips';
@@ -131,9 +132,9 @@ test('getDriverTrips fetches upcoming and history trips with driver token', asyn
     .mockResolvedValueOnce(respond({ trips: [{ ...sampleBooking, trip_state: 'completed' }] }));
 
   const upcoming = await getDriverTrips(false);
-  expect(upcoming).toEqual([sampleBooking]);
+  expect(upcoming).toEqual([{ ...sampleBooking, next_actions: [], stops: [] }]);
   expect(fetchMock).toHaveBeenCalledWith(
-    'https://driver.example/v1/driver-trips',
+    'https://driver.example/v1/driver-trips?page=1&page_size=20',
     expect.objectContaining({
       method: 'GET',
       headers: expect.objectContaining({ Authorization: 'Bearer driver-jwt' }),
@@ -143,7 +144,7 @@ test('getDriverTrips fetches upcoming and history trips with driver token', asyn
   const history = await getDriverTrips(true);
   expect(history[0].trip_state).toBe('completed');
   expect(fetchMock).toHaveBeenLastCalledWith(
-    'https://driver.example/v1/driver-trips?history=true',
+    'https://driver.example/v1/driver-trips?page=1&page_size=20&history=true',
     expect.anything(),
   );
 });
@@ -196,7 +197,7 @@ test('getDriverOffers ignores expired offers and keeps active offers', async () 
       offers: [
         { booking_id: 'expired', expires_at: past },
         {
-          booking_id: 'offer-1',
+          offer_id: 'offer-1',
           expires_at: future,
           pickup_label: 'Airport',
           dropoff_label: 'Hotel',
@@ -258,4 +259,61 @@ test('driverSocket connects to wss /v1/driver-socket, pings every 25s, reconnect
   expect(onSessionEnded).toHaveBeenCalledTimes(1);
   jest.advanceTimersByTime(30_000);
   expect(sockets).toHaveLength(2);
+});
+
+test('actions preserve server labels and times and never expose standby or past contacts', async () => {
+  const option = { action: 'arrived', label: 'At pickup', available_at: null };
+  const row = {
+    ...sampleBooking,
+    next_actions: [option, { ...option, available_at: 'bad date' }],
+    stops: [{ label: 'Park', wait_minutes: 5 }],
+    trip_notes: 'Gate 1',
+  };
+  fetchMock.mockResolvedValueOnce(respond({ data: [row, { ...row, role: 'standby' }] }))
+    .mockResolvedValueOnce(respond({ data: [row] }));
+  const [active, standby] = await getDriverTrips();
+  expect(active).toMatchObject({ next_actions: [option], stops: row.stops, trip_notes: row.trip_notes });
+  expect(standby).toMatchObject({ next_actions: [], passenger_phone: null });
+  expect((await getDriverTrips(true))[0]).toMatchObject({ next_actions: [], passenger_phone: null });
+});
+
+test('no show requires a bounded reason and sends the trimmed value', async () => {
+  for (const reason of ['', ' ', 'x'.repeat(1001)]) {
+    await expect(sendDriverTripAction('bkg', 'no_show', reason)).rejects.toMatchObject({ code: 'invalid_reason' });
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(respond({ trip_status: 'no_show' }));
+  await sendDriverTripAction('bkg', 'no_show', ' Absent ');
+  expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    body: JSON.stringify({ action: 'no_show', reason: 'Absent' }),
+  }));
+});
+
+test('load more requests the next history page and preserves the first page', async () => {
+  fetchMock.mockResolvedValueOnce(respond({ data: [{ ...sampleBooking, booking_id: 'more' }], total: 21, page_size: 20 }));
+  useTripsStore.setState({ history: [{ ...sampleBooking, role: 'driver' }], nextPage: { history: 2, upcoming: null } });
+  await useTripsStore.getState().loadMore('history');
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('page=2&page_size=20&history=true'), expect.anything());
+  expect(useTripsStore.getState().history.map(item => item.booking_id)).toEqual([sampleBooking.booking_id, 'more']);
+  expect(useTripsStore.getState().nextPage.history).toBeNull();
+});
+
+test.each(['accept', 'decline'] as const)('offer %s uses offer ID, bearer and retry key', async action => {
+  fetchMock.mockResolvedValueOnce(respond({ booking_id: 'booking', state: 'assigned' }));
+  await expect(respondToOffer('offer-1', action, 'uuid-1')).resolves.toBe('booking');
+  expect(fetchMock).toHaveBeenCalledWith('https://driver.example/v1/driver-trips/offers/offer-1/respond',
+    expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ action }),
+      headers: expect.objectContaining({ 'Idempotency-Key': 'uuid-1', Authorization: 'Bearer driver-jwt' }),
+    }));
+});
+
+test('rate limiting retains support ID and prevents an early retry', async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { request_id: 'support' } }),
+    { status: 429, headers: { 'Retry-After': '30' } }));
+  await expect(respondToOffer('limited', 'accept', 'key')).rejects.toMatchObject({
+    status: 429, requestId: 'support', retryAfterSeconds: 30,
+  });
+  await expect(respondToOffer('limited', 'accept', 'key')).rejects.toMatchObject({ status: 429 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,9 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
+if (file("google-services.json").isFile()) {
+    apply plugin: "com.google.gms.google-services"
+}
 
 // Native Maps SDK needs the key in the manifest; react-native-dotenv handles JS.
 // CI can supply GOOGLE_MAP_API_KEY directly. Local builds use the root .env.

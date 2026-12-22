@@ -36,7 +36,7 @@ jest.mock('@/service/config', () => ({
   GOOGLE_ROUTES_KEY: '',
 }));
 jest.mock('@/service/rest/driverTrips', () => ({
-  getDriverTrips: jest.fn().mockResolvedValue([]),
+  getDriverTripPage: jest.fn().mockResolvedValue({ items: [], hasMore: false }),
   getDriverOffers: jest.fn().mockResolvedValue([]),
   sendDriverTripAction: jest.fn().mockResolvedValue({}),
 }));
@@ -153,7 +153,7 @@ test('Application transitions from SplashScreen to MainStack when a valid sessio
   });
 });
 
-test('pending submission restores Home without a session and keeps all five tabs', async () => {
+test('pending submission restores review without opening protected tabs', async () => {
   await saveRegistrationStatus('application', 'test@example.invalid', 'pending_review');
   useRegistrationStore.setState({ draft: null });
   let tree!: Renderer.ReactTestRenderer;
@@ -165,11 +165,11 @@ test('pending submission restores Home without a session and keeps all five tabs
     jest.advanceTimersByTime(700);
     await flushPromises();
   });
-  expect(navigationRef.getCurrentRoute()?.name).toBe('Home');
+  expect(navigationRef.getCurrentRoute()?.name).toBe('RegistrationStatusScreen');
   expect(useAuthStore.getState().token).toBeFalsy();
-  expect(tree.root.findAllByProps({ testID: 'home-screen' }).length).toBeGreaterThan(0);
-  const main = navigationRef.getRootState().routes.find(route => route.name === 'MainStack');
-  expect(main?.state?.routes.map(route => route.name)).toEqual(['Home', 'Trips', 'Earnings', 'Inbox', 'Menu']);
+  expect(tree.root.findAllByProps({ testID: 'registration-status' }).length).toBeGreaterThan(0);
+  expect(tree.root.findAllByProps({ testID: 'home-screen' })).toHaveLength(0);
+  expect(getDriverProfile).not.toHaveBeenCalled();
   await act(async () => tree.unmount());
 });
 

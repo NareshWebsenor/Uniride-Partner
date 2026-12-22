@@ -1,14 +1,22 @@
 import { ENDPOINTS } from '../config';
-import { client } from './index';
 import { logger } from '@/utils/logger';
-import { driverRequest } from './driverClient';
+import { unregisterDriverPush } from '../driverPush';
+import { driverRequest, DriverApiError } from './driverClient';
 
 export const logoutDriverSession = async (): Promise<void> => {
   logger.info('driver_logout.started', { scope: 'auth' });
-  await driverRequest(ENDPOINTS.DRIVER_AUTH.LOGOUT, {
-    method: 'POST',
-    authenticated: true,
-  });
+  const resume = await unregisterDriverPush();
+  try {
+    const result = await driverRequest<{ logged_out: boolean } | undefined>(ENDPOINTS.DRIVER_AUTH.LOGOUT, {
+      method: 'POST',
+      authenticated: true,
+    });
+    // Older deployments return an empty HTTP 204.
+    if (result && result.logged_out !== true) throw new DriverApiError(200, 'invalid_response');
+  } catch (error) {
+    resume?.();
+    throw error;
+  }
   logger.info('driver_logout.succeeded', { scope: 'auth' });
 };
 
@@ -16,6 +24,7 @@ export const logoutDriverSession = async (): Promise<void> => {
 export const logoutCustomerSession = async (): Promise<void> => {
   try {
     logger.info('account.logout.start', { scope: 'auth' });
+    const { client } = await import('./index');
     await client.post(ENDPOINTS.CUSTOMER_AUTH.LOGOUT, undefined, {
       timeout: 10_000,
     });

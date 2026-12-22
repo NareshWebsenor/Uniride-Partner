@@ -5,7 +5,6 @@ import { Alert, I18nManager, Linking, Share, ToastAndroid } from 'react-native';
 import { EShare, OrderStatus } from '@/interface/general.type';
 import { themeType } from '@/interface/theme.type';
 import { navigateAndSimpleReset } from './navigation.utils';
-import messaging from '@react-native-firebase/messaging';
 import { stopNotificationSound } from './notification.utils';
 import { clearTokens, client } from '@/service/rest';
 import { logoutCustomerSession } from '@/service/rest/auth/account';
@@ -231,51 +230,6 @@ export const handleShare = async (
     console.log('Error sharing:', error);
     Alert.alert('Oops!', 'Unable to share right now.');
   }
-};
-
-export const registerFCMToken = async () => {
-  try {
-    const token = await messaging().getToken();
-    // console.log('registerFCMToken', token);
-
-    if (!token || typeof token !== 'string') {
-      console.log('Invalid FCM token:', token);
-      return;
-    }
-
-    const key = ASYNC_KEYS.FCM_TOKEN;
-    if (!key) {
-      console.error('ASYNC_KEYS.FCM_TOKEN is undefined');
-      return;
-    }
-
-    const savedToken = await getAsyncStorage(key);
-
-    if (token !== savedToken) {
-      await setAsyncStorage(key, token);
-    }
-  } catch (error) {
-    console.log('registerFCMToken error:', error);
-  }
-};
-
-export const setupTokenRefreshListener = () => {
-  return messaging().onTokenRefresh(async token => {
-    console.log('setupTokenRefreshListener', token);
-    if (!token || typeof token !== 'string') return;
-
-    const key = ASYNC_KEYS.FCM_TOKEN;
-    if (!key) {
-      console.error('ASYNC_KEYS.FCM_TOKEN is undefined in refresh listener');
-      return;
-    }
-
-    const savedToken = await getAsyncStorage(key);
-
-    if (token !== savedToken) {
-      await setAsyncStorage(key, token);
-    }
-  });
 };
 
 export const getSalutation = () => {

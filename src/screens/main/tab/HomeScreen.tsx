@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/authStore';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -8,6 +9,7 @@ import { IconButton, Modal, Text } from '@/components/ui';
 import { useAppTranslation, type TranslationKey } from '@/hooks/useAppTranslation';
 import { useThemeColor } from '@/hooks/useThemeColor';
 import { useHomeRideLifecycle } from '@/hooks/useHomeRideLifecycle';
+import { useTripsStore } from '@/store/tripsStore';
 import { useHomeRideStore } from '@/store/homeRideStore';
 import type { TRootStack } from '@/interface/navigation.type';
 import { Ionicons } from '@/utils/fontIcon.utils';
@@ -28,20 +30,26 @@ export default function HomeScreen() {
   const [emergency, setEmergency] = useState(false);
   const [message, setMessage] = useState<{ title: TranslationKey; body: TranslationKey } | null>(null);
   useHomeRideLifecycle();
-  const online = ride.status !== 'offline';
-  const hasRide = ride.status !== 'offline' && ride.status !== 'online';
+  const onTrip = useAuthStore(state => state.driverProfile?.availability === 'on_trip');
+  const online = onTrip || ride.status !== 'offline';
+  const trip = useTripsStore(state =>
+    state.upcoming.find(item => item.role === 'driver' &&
+      ['en_route', 'arrived', 'in_progress', 'started'].includes(item.trip_state)) ??
+    (online ? state.upcoming.find(item => item.role === 'driver' && item.next_actions?.some(action =>
+      action.action === 'en_route' && (!action.available_at || Date.parse(action.available_at) <= Date.now()))) : undefined),
+  );
   return (
     <AppBackground backgroundColor={colors.surfaceRaised} extendUnderStatusBar
       statusBarStyle={statusBarStyleForColor(colors.surfaceRaised)}>
       <KeyboardAvoidingView style={styles.container} behavior="padding">
         <View style={styles.container} testID="home-screen">
           <View style={styles.map}>
-            <HomeMap showRoute={hasRide} />
+            <HomeMap trip={trip} />
             <View style={[styles.toolbar, { top: top + hp('1%') }]} pointerEvents="box-none">
               <View style={[styles.status, { backgroundColor: online ? colors.driverAvailable : colors.surface }]}>
                 <View style={[styles.dot, { backgroundColor: online ? colors.onDriverAvailable : colors.border }]} />
                 <Text style={[styles.statusText, { color: online ? colors.onDriverAvailable : colors.textPrimary }]}>
-                  {t(online ? 'homeRide.online' : 'homeRide.offline')}
+                  {t(onTrip ? 'homeRide.onTrip' : online ? 'homeRide.online' : 'homeRide.offline')}
                 </Text>
               </View>
               <View style={styles.topActions}>
@@ -57,11 +65,10 @@ export default function HomeScreen() {
           </View>
           <ScrollView style={[styles.panel, { backgroundColor: colors.surface }]}
             contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled" bounces={false}>
-            {ride.status === 'offline' || ride.status === 'online' ? <IdleRidePanel online={online} />
-              : ride.status === 'request' ? <RequestRidePanel offer={ride.offer} />
-              : <ActiveRidePanel status={ride.status} offer={ride.offer}
-                showMessage={(title, body) => setMessage({ title, body })} />}
-            <Text variant="caption" tone="secondary" style={styles.demo}>{t('homeRide.demo')}</Text>
+            {ride.status === 'request' ? <RequestRidePanel offer={ride.offer} />
+              : trip ? <ActiveRidePanel key={trip.booking_id} trip={trip}
+                showMessage={(title, body) => setMessage({ title, body })} />
+              : <IdleRidePanel online={online} />}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>

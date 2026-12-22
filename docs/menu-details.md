@@ -1,34 +1,22 @@
 # Module 4 — Menu Details
 
-Parent: [Module 4 — Home aur Bottom Tabs](main-tabs.md). Active UI/local preferences;
-auth, document verification, push delivery aur support backend abhi preview/deferred hain.
+[Module 4 — Home aur Bottom Tabs](main-tabs.md) aur [Module 2 — Auth Flow](auth-flow.md)
 
-## Flow aur data
+## Profile aur documents
 
-- Pending registration → My documents: backend field labels and uploaded counts
-  from the submitted summary; uploaded documents show Pending until an explicit
-  backend document-verification contract is integrated. No fabricated Verified
-  badges or server-file preview URLs. Profile checkmark requires an active
-  backend profile and valid login session.
-- Menu → My documents: driving licence/Government ID, actual selected files ka count,
-  upload state aur View. Empty documents existing onboarding form open karte hain.
-- Menu → Vehicle details: committed make/model/variant/year/type aur RC number.
-  No vehicle (Fleet included) par sirf translated, themed add-vehicle alert.
-  RC/insurance/PUC cards existing forms se Upload/Update hote hain. Expiry selected
-  local calendar date se calculate hoti hai; <=30 days par expiring badge.
-- View → DocumentViewerScreen: actual front/back images; PDF external viewer ko
-  local URI pass karta hai. Viewer/file unavailable ho toh recoverable error;
-  image read failure bhi visible hai. No fake document image or Verified status.
-- Uploaded means locally completed selection, server acceptance nahi. Pending
-  verification note visible hai. Fuel/colour/seating backend fields absent hain;
-  screenshot ka demo data invent nahi kiya gaya.
-- `driverOnboardingStore.completePreview()` completion validate karta hai, bank
-  fields clear karta hai aur docs/vehicle memory mein retain karta hai. Restart,
-  logout ya new registration par local draft disappear hota hai. No document,
-  bank detail or profile persistence introduced. One draft owns many documents;
-  document has optional front/back local upload. No database schema change.
+- Login ke baad GET /driver/me se existing Menu aur Edit Profile cards update hote hain.
+  Profile PATCH mein sirf badle fields jaate hain. Photo PUT ki limit 2 MB hai.
+- Assignment, preferences, zones aur available compensation details read-only hain.
+  Bank aur tax values ke sirf aakhri chaar characters dikhte hain. Missing data hide hota hai.
+- Vehicle Details assigned vehicle, insurance aur other_vehicles ko existing cards mein dikhata hai.
+  Private image requests gateway tak limited hain. Document expiry status server se aata hai.
+- Registration review aur activation ke liye existing status screen use hoti hai.
+  Legacy onboarding ke local document controls logged-in server data ke fallback hain.
+- Device registration aur push setup [Module 4 — Home Rides](home-rides.md) mein hai.
 
 ## Preferences
+
+- Dark mode ke neeche [Module 1 — Splash aur Biometric](biometric-app-lock.md) ka toggle hai.
 
 - App language: English/Hindi/Spanish draft selection → Save → existing languageStore.
   Back discards unsaved selection; error keeps screen open for retry.

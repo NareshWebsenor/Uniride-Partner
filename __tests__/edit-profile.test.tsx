@@ -1,3 +1,4 @@
+import { resolveDriverAssetSource } from '@/utils/menuDocuments';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -224,6 +225,8 @@ test('MenuProfileCard opens EditProfileScreen and EditProfileScreen saves partia
   expect(mockNavigate).toHaveBeenCalledWith('EditProfileScreen');
   await act(async () => card.unmount());
 
+  useAuthStore.setState({ driverProfile: { ...baseProfile, zones: [{ name: 'North' }],
+    compensation: { commission_percent: 8 }, tax_id: 'ABC123456', bank_account: { account_number: '1234567890' } } });
   let screen!: Renderer.ReactTestRenderer;
   await act(async () => {
     screen = Renderer.create(
@@ -235,6 +238,13 @@ test('MenuProfileCard opens EditProfileScreen and EditProfileScreen saves partia
     );
   });
 
+  const rendered = JSON.stringify(screen.toJSON());
+  expect(rendered).toContain('North');
+  expect(rendered).toContain('8%');
+  expect(rendered).toContain('••••7890');
+  expect(rendered).toContain('••••3456');
+  expect(rendered).not.toContain('ABC123456');
+  expect(rendered).not.toContain('1234567890');
   // Save is disabled initially when no fields changed
   expect(screen.root.findByProps({ testID: 'edit-profile-save' }).props.disabled).toBe(true);
 
@@ -290,4 +300,16 @@ test('MenuProfileCard opens EditProfileScreen and EditProfileScreen saves partia
   expect(useAuthStore.getState().driverProfile?.photo?.url).toBe('/v1/driver/files/a.jpg');
 
   await act(async () => screen.unmount());
+});
+
+test('profile assets keep bearer credentials on the gateway', () => {
+  expect(resolveDriverAssetSource('https://driver.example.other/file', 'session')).toBeNull();
+  expect(resolveDriverAssetSource('/v1/driver/files/photo', 'session')?.headers?.Authorization).toBe('Bearer session');
+});
+
+test('profile date of birth permits age 100 but rejects age 101', () => {
+  const today = new Date(2026, 11, 22);
+  expect(validateProfilePatch({ date_of_birth: '2010-12-22' }, today)).toBeNull();
+  expect(validateProfilePatch({ date_of_birth: '1925-12-23' }, today)).toBeNull();
+  expect(validateProfilePatch({ date_of_birth: '1925-12-22' }, today)).toBe('menuProfile.invalidDob');
 });

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Alert, Modal, RadioButton, Switch, Text } from "@/components/ui";
+import { useBiometricAppLockPreference } from "@/hooks/useBiometricAppLockPreference";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useAppTranslation } from "@/hooks/useAppTranslation";
@@ -23,6 +24,7 @@ export default function MenuPreferences() {
   const notificationsEnabled = useNotificationPreferencesStore(
     (state) => state.notificationsEnabled
   );
+  const biometric = useBiometricAppLockPreference();
   const themeError = useThemeStore((state) => state.persistenceError);
   const [themeOpen, setThemeOpen] = useState(false);
 
@@ -56,6 +58,20 @@ export default function MenuPreferences() {
         <View
           style={[styles.divider, { backgroundColor: colors.surfaceRaised }]}
         />
+        <View style={styles.themeRow}>
+          <View style={styles.themeLabel}>
+            <Ionicons name="finger-print-outline" size={wp("5.2%")} color={colors.textPrimary} />
+            <Text style={styles.label}>{t("menu.biometric")}</Text>
+          </View>
+          <Switch
+            accessibilityLabel={t("menu.biometric")}
+            value={biometric.enabled}
+            disabled={biometric.busy}
+            onValueChange={biometric.onValueChange}
+            style={styles.toggle}
+          />
+        </View>
+        <View style={[styles.divider, { backgroundColor: colors.surfaceRaised }]} />
         <MenuRow
           icon="globe-outline"
           title={t("menu.appLanguage")}
@@ -82,6 +98,13 @@ export default function MenuPreferences() {
           last
         />
       </MenuSection>
+      <Modal
+        visible={Boolean(biometric.error)}
+        title={t("menu.biometric")}
+        onClose={biometric.dismissError}
+      >
+        <Text>{biometric.error}</Text>
+      </Modal>
       {themeError && (
         <Alert tone="error" message={t("settings.themeSaveError")} />
       )}

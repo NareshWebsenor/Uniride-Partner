@@ -5,7 +5,7 @@
 
 Status: driver email verification and email/password login are connected to the
 provided API contract. Native account creation/login against a real test account
-has not been verified. Biometric app lock remains deferred.
+has not been verified. Menu mein optional biometric app lock available hai.
 
 ## Active journeys
 
@@ -16,7 +16,7 @@ guards `MainStack` and protected routes, redirecting missing/expired sessions to
 `LoginScreen`.
 
 - Login: email + password → `POST /v1/driver-auth/login` → secure session → `GET /v1/driver/me` profile → Home.
-- Account logout: `POST /v1/driver-auth/logout` with Bearer session and workspace
+- Logout pe pehle authenticated device DELETE hota hai. Uske baad `POST /v1/driver-auth/logout` with Bearer session and workspace
   header → successful response (including 204) → secure session cleanup → reset
   to Login/Register with Login selected. Network/server failure retains the session
   and offers retry; the existing driver-client 401/expiry guard still signs out
@@ -32,12 +32,12 @@ guards `MainStack` and protected routes, redirecting missing/expired sessions to
   and advances to `DriverRegistrationScreen` only after `{ password_set: true }`.
   Confirm password is never sent. Both inputs are memory-only and cleared after success;
   the credential stores only non-secret progress markers to resume cleanly. After email
-  verification, phone verification and restart, `/driver-fields.password_set` determines
+  verification, phone verification and restart, the `password_set` flag from `POST /form` determines
   whether password setup can be skipped. Required phone verification takes priority.
   A failed form fetch can retry with the verified credential without consuming
   the same OTP twice.
 - `email-code` sends `{ email }`. `first_name` and `last_name` are collected in the
-  dynamic driver form (`#9`), while `email` and `phone` are never submitted inside `answers`.
+  dynamic driver form (`#9`), and contact answers are sent only for explicitly configured controls.
 - When `phone_required: false` (or already `phone_verified: true`), both mobile and
   phone OTP screens are skipped. When `phone_required: true`, entering the number
   calls `POST /v1/driver-registration/phone` and verifies the 4-digit code via
@@ -150,8 +150,7 @@ Concurrent submit/login taps are blocked while work is running.
 - `OtpVerificationSteps.tsx` retains email/mobile/password/terms controls.
 - `useRetryCountdown.ts` handles resend/rate-limit deadlines.
 - `registrationEntry.ts` keeps only non-secret schema-prefill candidates.
-- `startup.ts` restores the secure driver session; the legacy customer-session
-  helper remains only for the inactive biometric implementation.
+- `startup.ts` restores the secure driver session; the biometric gate checks the active driver session.
 
 The existing `AppBackground`, canonical UI adapters and one root KeyboardProvider
 are reused. The entry hero extends behind the transparent status bar; its own

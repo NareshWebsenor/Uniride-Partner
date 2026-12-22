@@ -33,10 +33,10 @@ phone OTP (`phone_required: true`), and Create password. It then opens
    existing unavailable message until destinations are configured.
 5. Agree → `POST /v1/driver-registration/driver-fields/submit` sends
    `{ token, answers, accept_terms: true }`. Only current enabled keys are sent;
-   verified email/phone and vehicle data are excluded.
+   vehicle data is excluded. Contact fields follow the enabled schema.
 6. Follow the submit response, not the local drive-mode snapshot:
    - `fleet_required: false`, `state: pending_review`: Company/Fleet Partner
-     opens Home with a pending account without any vehicle GET/submit.
+     opens RegistrationStatusScreen without any vehicle GET/submit.
    - `fleet_required: true`, `state: invited | changes_requested`: keep the
      invitation and load `GET /v1/driver-registration/vehicle-fields`.
 7. Own Vehicle opens its category checklist. Vehicle Model opens separate
@@ -47,13 +47,13 @@ phone OTP (`phone_required: true`), and Create password. It then opens
    detail screen. Detail Submit saves locally; checklist Submit sends the whole
    vehicle via
    `POST /v1/driver-registration/vehicle-fields/submit` with `{ token, vehicle }`.
-   Only `pending_review` success opens Home with a pending account.
+   Only `pending_review` success opens RegistrationStatusScreen.
 
 Deployment prerequisite: backend migration `0040_driver_fields_step.sql` and
 backend deployment are still local-only (confirmed 2026-12-04). App integration
 uses the new endpoints exclusively; no fallback to the old sequence. Live
 verification remains pending deployment. Login/registration resume also reads
-`driver-fields` for password/phone/status before selecting the appropriate screen.
+`POST /form` for password/phone/status before selecting the appropriate screen.
 
 The admin makes final service/work assignments on approval. These screens express
 preferences, not final employment. Normal approval activates the account and adds
@@ -215,7 +215,7 @@ Each submit revalidates its own fields and builds an allowlisted payload. Driver
 submit with `fleet_required: true` retains editing state. If the following vehicle
 GET fails, retry fetches vehicle fields without repeating driver submission.
 Only the final branch success transitions to `pending_review`. The app saves terminal display state, removes the
-consumed registration token and opens `MainStack` (Home, pending account). Terminal local
+consumed registration token and opens `RegistrationStatusScreen`. Terminal local
 state discards form/vehicle drafts. 401/409 returns to fresh email verification;
 429 blocks actions using the server retry deadline. A failed submission does not
 navigate to success or issue a login session.
@@ -254,7 +254,7 @@ The user requested preserving product fields/screens. City, referral and bank
 fields need an enabled workspace form schema or an explicit backend endpoint/
 payload. They are not currently hard-coded into API submission, and no bank
 verification is claimed. Module 2 creates the password through `/password`; resumed applications use
-`/driver-fields.password_set` to skip that step once complete.
+the password_set flag from POST /form to skip that step once complete.
 
 Legacy Menu document/vehicle preview sources are separate from this integration;
 authenticated document downloads and live profile/vehicle retrieval need their
@@ -377,30 +377,12 @@ preview and are not evidence of this API integration.
 Device setup/build/recovery remains in [shared setup](starter-setup.md).
 
 
-## Pending Home entry (2026-12-05)
+## Review aur activation
 
-Final successful submission opens the existing Home and all five tabs unchanged.
-A terminal registration draft permits local main-screen navigation without creating
-an authenticated session. Authenticated API calls still require a real session.
-Startup restores this pending UI; logout clears it.
-
-The terminal draft retains only a display name and backend field labels/uploaded
-flags for My Documents. Answers, document numbers, files and preview URIs are
-cleared as before. Cards show Pending; no per-document verification is inferred
-from upload success or account activation. Existing submissions without a saved
-summary show the pending message without fabricated uploaded documents.
-A download/view API is still needed to display server-owned submitted files.
-
-Go Online requires a non-expired login session, backend profile status `active`,
-and no pending application. Missing/unknown/pending status blocks the transition
-and shows the translated “Your account is not verified.” toast. The store also
-guards incoming orders; loss of session/approval resets local online state.
-The existing local ride preview remains unchanged; this is not a live dispatch
-integration. Backend availability/dispatch must enforce approval independently.
-
-As agreed, approval refresh uses login (existing logout/login flow), not a new
-polling endpoint. Login clears the previous profile before loading the new one.
-Home layout, tabs, stats and ride panels have not been redesigned.
+Final submission aur restart par pending_review ya activation_pending existing RegistrationStatusScreen kholta hai.
+Application token Keychain se clear hota hai. Sirf login se protected session banta hai.
+Check Status se email verification dobara hota hai. Activation email browser mein khulti hai.
+[Module 2 — Auth Flow](auth-flow.md) mein login aur resume ka detail hai.
 
 Upload preview boxes remain tappable after selection: Camera/Gallery/Files opens
 again for replacement. The delete control remains a separate sibling target;

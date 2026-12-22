@@ -4,6 +4,7 @@ import {
   ENDPOINTS,
 } from '@/service/config';
 import {
+  clearDriverSession,
   getDriverSessionToken,
   syncDriverProfileCache,
 } from '@/service/driverSession';
@@ -78,6 +79,7 @@ async function uploadPhotoViaNativeFetch(
     parsed = rawText;
   }
   if (res.status < 200 || res.status >= 300) {
+    if (res.status === 401 && token === await getDriverSessionToken()) await clearDriverSession();
     const errObj = record(parsed) && record(parsed.error) ? parsed.error : {};
     const message =
       typeof errObj.message === 'string'
@@ -88,7 +90,7 @@ async function uploadPhotoViaNativeFetch(
     throw new DriverApiError(
       res.status,
       typeof errObj.code === 'string' ? errObj.code : 'request_failed',
-      message,
+      message, undefined, typeof errObj.request_id === 'string' ? errObj.request_id : undefined,
     );
   }
   return parsed;

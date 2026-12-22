@@ -223,6 +223,7 @@ test('server /driver/me documents and vehicle populate MyDocuments, VehicleDetai
         file: { name: 'gov.jpg', url: '/v1/driver/files/gov.jpg' },
         expiry_status: 'valid',
       }],
+      other_vehicles: [{ vehicle_id: 'other', name: 'Reserve vehicle', registration_number: 'ALT-12' }],
       vehicle: {
         vehicle_id: 'veh-1',
         code: 'VEH00040',
@@ -266,6 +267,7 @@ test('server /driver/me documents and vehicle populate MyDocuments, VehicleDetai
   expect(vehicleJson).toContain('Chevrolet Silverado Coach');
   expect(vehicleJson).toContain('123456789');
   expect(vehicleJson).toContain('VEH00040');
+  expect(vehicleJson).toContain('ALT-12');
   expect(vehicleJson).toContain(i18n.t('menuDocuments.yourRegisteredVehicle'));
   expect(vehicleJson).not.toContain(i18n.t('menuDocuments.vehicleDocuments'));
   await act(async () => tree?.unmount());

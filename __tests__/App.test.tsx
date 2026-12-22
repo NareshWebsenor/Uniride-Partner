@@ -12,6 +12,7 @@ import { useTextSizeStore } from '@/store/textSizeStore';
 
 jest.mock('@/service/biometricAppLock', () => ({
   authenticateBiometricAppLock: jest.fn(),
+  readBiometricAppLockPreference: jest.fn(async () => true),
 }));
 
 jest.mock('@/navigations/Application', () => {

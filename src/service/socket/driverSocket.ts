@@ -180,9 +180,8 @@ class DriverSocketClient {
     };
 
     ws.onclose = (event) => {
-      if (this.socket === ws) {
-        this.socket = null;
-      }
+      if (this.socket !== ws) return;
+      this.socket = null;
       this.clearPingTimer();
       if (this.intentionallyClosed) return;
       if (event?.code === SESSION_ENDED_CLOSE_CODE) {

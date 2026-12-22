@@ -47,7 +47,6 @@ jest.mock('@/service/driverSession', () => ({
   clearRegistrationCredential: jest.fn(),
   getRegistrationCredential: jest.fn(),
   saveDriverSession: jest.fn(),
-  savePendingDriverSession: jest.fn(),
   saveRegistrationCredential: jest.fn(),
 }));
 
@@ -152,6 +151,8 @@ test('email masking, validation and preserved password utility', () => {
   expect(maskEmail('invalid')).toBe('***');
   expect(isValidEmail('test@gmail.com')).toBe(true);
   expect(isValidEmail('test@')).toBe(false);
+  expect(passwordRules('a1'.repeat(256)).length).toBe(true);
+  expect(passwordRules('a1'.repeat(256) + 'a').length).toBe(false);
   expect(Object.values(passwordRules('abcdefgh')).every(Boolean)).toBe(false);
   expect(Object.values(passwordRules('12345678')).every(Boolean)).toBe(false);
   expect(Object.values(passwordRules('abcdefg1')).every(Boolean)).toBe(true);
@@ -264,6 +265,7 @@ test.each(['invited', 'changes_requested'] as const)(
       email: 'test@gmail.com',
       phoneRequired: true,
       phoneVerified: false,
+      ...(state === 'changes_requested' ? { correctionReason: 'Fix licence' } : {}),
     });
     expect(input('mobile-number')).toBeDefined();
     expect(button('step-continue').props.disabled).toBe(true);
@@ -480,7 +482,7 @@ test.each(['pending_review', 'activation_pending'] as const)(
       index: 0,
       routes: [
         {
-          name: 'MainStack',
+          name: 'RegistrationStatusScreen', params: { state, email: expect.any(String) },
         },
       ],
     });
@@ -615,7 +617,7 @@ test.each(['invited', 'changes_requested'] as const)('existing %s application sk
   jest.mocked(loadRegistrationForm).mockResolvedValueOnce({ ...registrationForm, state, reason: 'Fix licence', password_set: true });
   await enterCode();
   await press('step-continue');
-  expect(loadRegistrationForm).toHaveBeenCalledWith('registration-token');
+  expect(loadRegistrationForm).toHaveBeenCalledWith('registration-token', 'resume');
   expect(input('create-password')).toBeUndefined();
   expect(saveRegistrationCredential).toHaveBeenLastCalledWith(expect.objectContaining({ passwordSet: true }));
   expect(mockNavigation.replace).toHaveBeenCalledWith('DriverRegistrationScreen');

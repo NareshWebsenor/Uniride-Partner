@@ -8,10 +8,18 @@ import { useDrivingRoute } from '@/hooks/useDrivingRoute';
 import { Button, Text } from '@/components/ui';
 import { Ionicons } from '@/utils/fontIcon.utils';
 import { wp, hp } from '@/utils/responsive.utils';
-import { HOME_DRIVER, HOME_MAP_REGION, HOME_PICKUP } from '@/constants/homeMap';
+import type { DriverTrip } from '@/interface/trip.type';
+import { useHomeRideStore } from '@/store/homeRideStore';
+import { HOME_MAP_REGION } from '@/constants/homeMap';
 import DemoMap from './DemoMap';
 
-export default function HomeMap({ showRoute }: { showRoute: boolean }) {
+export default function HomeMap({ trip }: { trip?: DriverTrip }) {
+  const position = useHomeRideStore(state => state.position);
+  const coords = trip && ['started', 'in_progress'].includes(trip.trip_state)
+    ? trip.dropoff_location : trip?.pickup_location;
+  const destination = React.useMemo(() => coords
+    ? { latitude: coords.lat, longitude: coords.lng } : undefined, [coords?.lat, coords?.lng]);
+  const showRoute = Boolean(position && destination);
   const { colors, resolvedTheme } = useTheme();
   const { t } = useAppTranslation();
   const map = useRef<MapView>(null);
@@ -20,7 +28,7 @@ export default function HomeMap({ showRoute }: { showRoute: boolean }) {
   const [mapAttempt, setMapAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   const configured = Platform.OS === 'ios' || Boolean(GOOGLE_API_KEY?.trim());
-  const route = useDrivingRoute(HOME_DRIVER, HOME_PICKUP, configured && showRoute);
+  const route = useDrivingRoute(position ?? HOME_MAP_REGION, destination ?? HOME_MAP_REGION, configured && showRoute);
 
   useEffect(() => {
     if (!configured || loaded) return;
@@ -30,15 +38,15 @@ export default function HomeMap({ showRoute }: { showRoute: boolean }) {
 
   useEffect(() => {
     if (!ready) return;
-    if (showRoute) {
-      map.current?.fitToCoordinates(route.points.length ? route.points : [HOME_DRIVER, HOME_PICKUP], {
+    if (position && destination) {
+      map.current?.fitToCoordinates(route.points.length ? route.points : [position, destination], {
         edgePadding: { top: hp('12%'), bottom: hp('6%'), left: wp('15%'), right: wp('15%') },
         animated: true,
       });
     } else {
-      map.current?.animateToRegion(HOME_MAP_REGION, 400);
+      map.current?.animateToRegion({ ...HOME_MAP_REGION, ...(position ?? destination) }, 400);
     }
-  }, [showRoute, ready, route.points]);
+  }, [position, destination, ready, route.points]);
 
   const demo = !configured;
   const retryMap = () => {
@@ -47,7 +55,7 @@ export default function HomeMap({ showRoute }: { showRoute: boolean }) {
   };
   return (
     <View style={[styles.container, { backgroundColor: colors.surfaceRaised }]} testID="home-map">
-      {demo ? <DemoMap showRoute={showRoute} /> : (
+      {demo ? <DemoMap showRoute={false} /> : (
         <MapView
           key={mapAttempt}
           ref={map}
@@ -73,17 +81,17 @@ export default function HomeMap({ showRoute }: { showRoute: boolean }) {
           onMapReady={() => setReady(true)}
           onMapLoaded={() => { setLoaded(true); setTimedOut(false); }}
         >
-          <Marker coordinate={HOME_DRIVER} anchor={{ x: 0.5, y: 0.5 }}>
+          {position && <Marker coordinate={position} anchor={{ x: 0.5, y: 0.5 }}>
             <View style={[styles.driver, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
               <Ionicons name="navigate" size={wp('4.5%')} color={colors.primary} />
             </View>
-          </Marker>
-          {showRoute && (
+          </Marker>}
+          {destination && (
             <>
               {route.status === 'success' && (
                 <Polyline coordinates={route.points} strokeColor={colors.primary} strokeWidth={3} />
               )}
-              <Marker coordinate={HOME_PICKUP} pinColor={colors.primary} />
+              <Marker coordinate={destination} pinColor={colors.primary} />
             </>
           )}
         </MapView>

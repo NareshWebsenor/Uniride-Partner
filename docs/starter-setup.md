@@ -5,8 +5,7 @@
 Feature documentation hamesha is stable numbering ko follow kare:
 
 1. **Module 1 — Splash aur Biometric**: preference hydration, splash/startup
-   handoff aur local app-lock lifecycle. Splash active hai; biometric gate aur
-   Settings switch abhi deferred/inactive hain.
+   handoff aur local app-lock lifecycle. Splash active hai. Menu mein optional Biometric toggle hai.
    [Splash/startup](#module-1--splash-aur-biometric),
    [biometric implementation](biometric-app-lock.md),
    [doosre app mein biometric integration](fingerprint-lock-integration.md).
@@ -21,17 +20,15 @@ Feature documentation hamesha is stable numbering ko follow kare:
    previews are retained as inactive legacy screens.
    [Driver onboarding flow aur validation](driver-onboarding.md).
 4. **Module 4 — Home aur Bottom Tabs**: Home, Trips, Earnings, Inbox, Menu navigation
-   active; Trips, Earnings and Inbox open Modules 5, 6 and 7 UI previews.
-   Menu has demo profile and working
+   active. Trips API se judta hai. Earnings aur Inbox preview hain.
+   Menu has driver profile and working
    theme/language preferences (English/Hindi/Spanish), saved app-wide text size aur Menu detail screens.
    [Tab flow aur verification](main-tabs.md).
    [Module 4 — Text Size](text-size.md).
    [Module 4 — Menu Details](menu-details.md).
-   [Module 4 — Home Ride Preview](home-rides.md): availability, 15-second requests,
-   Arriving and OTP/Start Trip; demo data, backend deferred.
-5. **Module 5 — Trips UI**: Completed, Upcoming and Incomplete lists with
-   scheduled/completed/cancelled/missed details. Local demo data and SVG route
-   illustrations only; all contact/cancel/navigation actions show a preview dialog.
+   [Module 4 — Home Rides](home-rides.md) mein availability, GPS, realtime offers aur push setup hai.
+5. **Module 5 — Trips UI** mein paginated assignments, history aur server actions active hain.
+   Live workspace verification pending hai.
    [Module 5 — Trips UI](trips.md).
 6. **Module 6 — Earnings aur Wallet UI**: All Earnings/Wallet tabs, Day/Week/Month
    demo periods, chart and wallet balance/cash-limit cards. Financial actions only
@@ -47,7 +44,7 @@ with root route/session guards active in `Application.tsx`.
 Successful login → **Module 4 (Home aur Bottom Tabs)**; registration → **Module 3
 (Driver Onboarding)** → Under review → browser activation → Module 2 login.
 Theme/language controls Menu mein directly available hain.
-Module 1 mein biometric documentation hone ka matlab gate enabled hona nahi hai.
+Biometric default OFF hai.
 
 Naye feature modules ko Module 8, Module 9, ... do; existing module IDs renumber
 mat karo. Ek module ke related guides wahi ID use karein. Theme, localization,
@@ -62,17 +59,16 @@ dikhata hai. Uske baad `SplashScreen` branded transition ke liye 700ms wait kark
 Module 4 kholta hai; otherwise Module 2 `LoginScreen` registration/status resume
 handle karta hai. Startup storage error par translated retry action available hai.
 
-Biometric implementation aur integration guide isi Module 1 ka part hain. Source
-preserved hai, lekin current startup par native biometric prompt request nahi hota.
-Is documentation update se app-lock runtime enable nahi hota.
+Menu → Preferences → Biometric ON karne par restored driver session aur
+background se return ke liye [Module 1 — Splash aur Biometric](biometric-app-lock.md)
+ka unlock prompt active hota hai.
 
 ## Current flow
 
 Current startup restores a secure driver session or opens
 [Module 2 — Auth Flow](auth-flow.md). Registration continues to
 [Module 3 — Driver Onboarding](driver-onboarding.md); successful submission opens
-Under review, not Home. Driver auth APIs are integrated; biometric gate remains
-inactive. This checkout's Android identity is
+Under review, not Home. Driver auth APIs aur optional app lock active hain. This checkout's Android identity is
 `com.uniride.partner`; use that package when launching the partner app.
 
 Registration uses the origin configured by `DRIVER_API_BASE_URL_DEV/PROD` plus
@@ -116,33 +112,6 @@ profile/logout UI have been removed. Home performs no API request. Startup ignor
 old session/onboarding/KYC values and does not erase them. Settings retains
 Light/Dark/System and English/Hindi using the existing persisted stores.
 
-## Biometric code is deferred
-
-The user's explicit choice is to preserve biometric source without activating it.
-`App.tsx` mounts `Application` directly. Settings does not render the biometric
-switch, even when an existing device has `BIOMETRIC_APP_LOCK_ENABLED=true`.
-No app lock is enforced by this starter.
-
-These files remain deferred. The responsive-sizing migration updates the two
-lock views' dimensions only; biometric behavior remains unchanged:
-
-- `src/components/auth/BiometricAppLockGate.tsx`
-- `src/components/auth/BiometricLockModal.tsx`
-- `src/components/auth/BiometricLockScreen.tsx`
-- `src/context/BiometricAppLockContext.ts`
-- `src/service/biometricAppLock.ts`
-- `src/screens/settings/components/BiometricAppLockPreference.tsx`
-
-The deferred gate still depends on `hasActiveCustomerSession`, `onLogout`, the
-`MainStack` route ID and Application's optional `onRouteChange` prop. Those
-compatibility boundaries remain; `MainStack` now renders Module 4 tabs and legacy
-session cleanup resets to Home. REST/session stores and native Keychain dependencies
-are retained for this source compatibility. Legacy customer OTP screens were
-removed in that baseline; current driver email-code verification is a separate
-active implementation. The gate must be decoupled from login/session state
-before a future standalone app-lock integration. Existing biometric documentation
-below describes the preserved implementation, not active starter behavior.
-
 ## Files and decisions — earlier starter baseline
 
 - `App.tsx`, `src/navigations/Application.tsx`: three root routes only; no active
@@ -168,7 +137,7 @@ and safe-area padding for full screens. Its typed style options include all four
 insets so portrait and landscape cutouts are respected.
 
 - Module 1: hydration/route splash and the retained biometric lock screen use
-  AppBackground directly. Biometric runtime remains deferred.
+  AppBackground directly. Biometric runtime ab opt-in hai.
 - Module 2: LoginScreen wraps the existing login/register and verification steps
   once; those nested views inherit its background and safe area.
 - Home/Settings: existing ScreenWrapper delegates its outer frame to AppBackground,

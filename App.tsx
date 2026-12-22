@@ -11,7 +11,7 @@ import { initializeLanguage } from '@/store/languageStore';
 import { initializeNotificationPreferences } from '@/store/notificationPreferencesStore';
 import { initializeTextSize } from '@/store/textSizeStore';
 import { ThemeProvider } from '@/utils/theme.utils';
-import Application from '@/navigations/Application';
+import { BiometricAppLockGate } from '@/components/auth/BiometricAppLockGate';
 import { SplashContent } from '@/screens/splash/SplashScreen';
 
 export default function App() {
@@ -53,7 +53,7 @@ export default function App() {
             <ContextProvider>
               <ToastProvider>
                 <MenuProvider>
-                  {ready ? <Application /> : <SplashContent />}
+                  {ready ? <BiometricAppLockGate /> : <SplashContent />}
                 </MenuProvider>
               </ToastProvider>
             </ContextProvider>

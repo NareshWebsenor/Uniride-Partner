@@ -1,11 +1,11 @@
-import { restoreRegistrationDraft } from '@/store/registrationStore';
-import { hasPendingApplication } from '@/utils/driverAccess';
+import { restoreRegistrationDraft, useRegistrationStore } from '@/store/registrationStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ASYNC_KEYS } from '@/constants/storage';
 import { useAuthStore } from '@/store/authStore';
 import { restoreDriverSession } from './driverSession';
 
-export type StartupDestination = { name: 'LoginScreen' | 'MainStack' };
+export type StartupDestination = { name: 'LoginScreen' | 'MainStack' }
+  | { name: 'RegistrationStatusScreen'; params: { state: 'activation_pending' | 'pending_review'; email: string } };
 
 function hasStoredToken(raw: string | null): boolean {
   if (!raw?.trim()) {
@@ -53,7 +53,12 @@ export async function hasActiveCustomerSession(): Promise<boolean> {
 
 // Customer helper remains for the deferred biometric gate; driver startup uses Keychain.
 export async function readStartupDestination(): Promise<StartupDestination> {
-  if (await restoreDriverSession()) return { name: 'MainStack' };
   await restoreRegistrationDraft();
-  return { name: hasPendingApplication() ? 'MainStack' : 'LoginScreen' };
+  const draft = useRegistrationStore.getState().draft;
+  const pendingId = draft && draft.status !== 'editing' ? draft.applicationId || draft.email : undefined;
+  if (await restoreDriverSession(pendingId)) return { name: 'MainStack' };
+  if (draft?.status === 'pending_review' || draft?.status === 'activation_pending') {
+    return { name: 'RegistrationStatusScreen', params: { state: draft.status, email: draft.email } };
+  }
+  return { name: 'LoginScreen' };
 }

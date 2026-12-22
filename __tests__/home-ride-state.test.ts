@@ -1,5 +1,9 @@
 import { useAuthStore } from '@/store/authStore';
-import { createDemoOffer, useHomeRideStore } from '@/store/homeRideStore';
+import { respondToOffer } from '@/service/rest/driverTrips';
+jest.mock('@/service/rest/driverTrips', () => ({
+  respondToOffer: jest.fn(), createIdempotencyKey: jest.fn(() => 'retry-key'),
+}));
+import { useHomeRideStore } from '@/store/homeRideStore';
 import { updateDriverAvailability } from '@/service/rest/driverAvailability';
 
 jest.mock('@/service/rest/driverAvailability', () => ({
@@ -17,14 +21,10 @@ const advanceTo = (time: number) => {
   jest.setSystemTime(time);
   store().tick();
 };
+const offer = { id: 'offer', pickup: 'A', dropoff: 'B', rider: '', durationMs: 15000, expiresAt: 120000 };
 const request = () => {
-  store().goOnline();
-  advanceTo(105_000);
-};
-const arrive = () => {
-  request();
-  store().accept();
-  store().arrive();
+  store().syncAvailability('available');
+  store().receiveOffer(offer);
 };
 
 beforeEach(() => {
@@ -40,152 +40,72 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('going online waits five seconds, then receives one 15-second offer', () => {
-  expect(store().ride).toEqual({ status: 'offline' });
-  store().goOnline();
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: 105_000 });
-  advanceTo(104_999);
-  store().goOnline();
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: 105_000 });
-  advanceTo(105_000);
-  expect(store().ride).toMatchObject({
-    status: 'request', offer: { durationMs: 15_000, expiresAt: 120_000, fare: 300 },
-  });
-  const offerState = store().ride;
-  advanceTo(106_000);
-  expect(store().ride).toBe(offerState);
-});
-
-test('offer expiration transitions once and stays online without endless demo offers', () => {
-  request();
-  advanceTo(119_999);
-  expect(store().ride.status).toBe('request');
-  const changed = jest.fn();
-  const unsubscribe = useHomeRideStore.subscribe(changed);
-  advanceTo(120_000);
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: null });
-  advanceTo(300_000);
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: null });
-  expect(changed).toHaveBeenCalledTimes(1);
-  unsubscribe();
-});
-
-test('accept at the deadline is rejected even before the next tick', () => {
-  request();
-  jest.setSystemTime(120_000);
-  store().accept();
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: null });
-});
-
-test('accepted ride keeps its offer and never expires into waiting', () => {
-  request();
-  jest.setSystemTime(119_999);
-  store().accept();
-  const accepted = store().ride;
-  expect(accepted.status).toBe('arriving');
-  advanceTo(300_000);
-  store().accept();
-  store().goOffline();
-  store().decline();
-  expect(store().ride).toBe(accepted);
-});
-
-test('decline returns to online waiting; another online cycle can request again', () => {
-  request();
-  store().decline();
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: null });
-  advanceTo(300_000);
-  expect(store().ride.status).toBe('online');
-  store().goOffline();
-  store().goOnline();
-  advanceTo(305_000);
-  expect(store().ride.status).toBe('request');
-});
-
-test('going offline cancels the scheduled demo and ignores incoming offers', () => {
-  store().goOnline();
-  advanceTo(104_000);
-  store().goOffline();
-  advanceTo(110_000);
-  store().receiveOffer(createDemoOffer(Date.now()));
-  expect(store().ride).toEqual({ status: 'offline' });
-});
-
-test('a supplied offer replaces the pending demo and preserves its own deadline', () => {
-  store().goOnline();
-  const offer = { ...createDemoOffer(Date.now()), id: 'incoming', durationMs: 8000, expiresAt: 108_000 };
+test('online stays idle until a real offer arrives', () => {
+  store().syncAvailability('available');
+  advanceTo(105000);
+  expect(store().ride).toEqual({ status: 'online' });
   store().receiveOffer(offer);
   expect(store().ride).toEqual({ status: 'request', offer });
-  advanceTo(105_000);
-  expect(store().ride).toEqual({ status: 'request', offer });
-  advanceTo(108_000);
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: null });
+  advanceTo(120000);
+  expect(store().ride.status).toBe('online');
+  store().receiveOffer(offer);
+  expect(store().ride.status).toBe('online');
 });
 
-test.each([
-  { expiresAt: 100_000 }, { expiresAt: Number.NaN },
-  { expiresAt: Number.POSITIVE_INFINITY }, { durationMs: 0 },
-  { durationMs: Number.NaN }, { durationMs: -1 },
-])('invalid incoming timing is ignored: %j', (invalid) => {
-  store().goOnline();
-  store().receiveOffer({ ...createDemoOffer(Date.now()), ...invalid });
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: 105_000 });
-});
-
-test.each(['1234', '4477', '0000'])('arrive then start accepts any four digits: %s', (otp) => {
-  arrive();
-  expect(store().ride.status).toBe('otp');
-  expect(store().startTrip(otp)).toBe(true);
-  expect(store().ride.status).toBe('started');
-  expect(store().startTrip(otp)).toBe(false);
-  advanceTo(300_000);
-  expect(store().ride.status).toBe('started');
-});
-
-test.each(['', '123', '12345', '12a4', ' 1234', '１２３４'])('rejects invalid OTP without advancing: %j', (otp) => {
-  arrive();
-  expect(store().startTrip(otp)).toBe(false);
-  expect(store().ride.status).toBe('otp');
-});
-
-test('arrive and start cannot skip accepting the ride', () => {
-  store().arrive();
-  expect(store().startTrip('1234')).toBe(false);
-  expect(store().ride.status).toBe('offline');
+test('accept at the deadline is rejected before the next tick', async () => {
   request();
-  store().arrive();
-  expect(store().startTrip('1234')).toBe(false);
-  expect(store().ride.status).toBe('request');
+  jest.setSystemTime(120000);
+  await store().respond(offer.id, 'accept');
+  expect(respondToOffer).not.toHaveBeenCalled();
+  expect(store().ride.status).toBe('online');
 });
 
-test('reset clears the active ride and all pending demo work', () => {
-  arrive();
+test.each(['accept', 'decline'] as const)('only sends %s once and waits for server', async action => {
+  request();
+  jest.mocked(respondToOffer).mockResolvedValueOnce('booking');
+  const pending = store().respond(offer.id, action);
+  expect(store().responding).toBe(action);
+  await store().respond(offer.id, 'decline');
+  await expect(pending).resolves.toBe('booking');
+  expect(respondToOffer).toHaveBeenCalledTimes(1);
+  expect(store().ride.status).toBe('online');
+});
+
+test('network error preserves offer and key for retry', async () => {
+  request();
+  jest.mocked(respondToOffer).mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('booking');
+  await expect(store().respond(offer.id, 'accept')).rejects.toThrow('network');
+  expect(store().ride.status).toBe('request');
+  await store().respond(offer.id, 'accept');
+  expect(jest.mocked(respondToOffer).mock.calls[0]).toEqual(jest.mocked(respondToOffer).mock.calls[1]);
+});
+
+test('late result cannot revive a logged out driver', async () => {
+  request();
+  jest.mocked(respondToOffer).mockResolvedValueOnce('booking');
+  const result = store().respond(offer.id, 'accept');
   store().reset();
-  advanceTo(300_000);
-  expect(store().ride).toEqual({ status: 'offline' });
-  store().goOnline();
-  store().reset();
-  advanceTo(400_000);
-  expect(store().ride).toEqual({ status: 'offline' });
+  await expect(result).resolves.toBeUndefined();
+  expect(store().ride.status).toBe('offline');
 });
 
 test.each(['pending_review', 'activation_pending', 'suspended', undefined])('backend status %s cannot go online or receive orders', status => {
   useAuthStore.setState({ driverProfile: { id: 'driver', name: 'Test', email: 'test@example.invalid', status } });
-  store().goOnline();
-  store().receiveOffer(createDemoOffer(100_000));
+  store().syncAvailability('available');
+  store().receiveOffer(offer);
   advanceTo(105_000);
   expect(store().ride.status).toBe('offline');
 });
 
 test('missing/expired session blocks even an active profile; loss of approval resets online state', () => {
   useAuthStore.setState({ token: null });
-  store().goOnline();
+  store().syncAvailability('available');
   expect(store().ride.status).toBe('offline');
   useAuthStore.setState({ token: 'test-session', sessionExpiresAt: 99_000 });
-  store().goOnline();
+  store().syncAvailability('available');
   expect(store().ride.status).toBe('offline');
   useAuthStore.setState({ sessionExpiresAt: 200_000 });
-  store().goOnline();
+  store().syncAvailability('available');
   expect(store().ride.status).toBe('online');
   useAuthStore.setState({ driverProfile: null });
   expect(store().ride.status).toBe('offline');
@@ -220,7 +140,12 @@ test('setAvailability failure keeps offline state and syncAvailability mirrors /
   expect(store().ride.status).toBe('offline');
 
   store().syncAvailability('available');
-  expect(store().ride).toEqual({ status: 'online', demoDueAt: null });
-  store().syncAvailability('on_break');
+  expect(store().ride).toEqual({ status: 'online' });
+  store().syncAvailability('offline');
+  expect(store().ride).toEqual({ status: 'offline' });
+  store().syncAvailability('on_trip');
+  expect(store().ride).toEqual({ status: 'online' });
+  expect(updateDriverAvailability).toHaveBeenCalledTimes(1);
+  store().syncAvailability('offline');
   expect(store().ride).toEqual({ status: 'offline' });
 });

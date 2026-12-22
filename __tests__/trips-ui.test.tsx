@@ -5,9 +5,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import i18n from '@/localizations';
 import AppBackground from '@/components/background/AppBackground';
-import { Button, ConfirmationDialog, IconButton, Modal } from '@/components/ui';
+import { Button, IconButton, TextInput } from '@/components/ui';
 import { SVG } from '@/assets';
-import { DEMO_TRIPS } from '@/constants/trips';
 import type { TRootStack } from '@/interface/navigation.type';
 import TripsScreen from '@/screens/main/tab/TripsScreen';
 import TripDetailsScreen from '@/screens/main/trips/TripDetailsScreen';
@@ -52,83 +51,17 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => tree?.unmount());
   jest.restoreAllMocks();
+  jest.useRealTimers();
 });
 
-test('tabs show only matching trips and each View trip passes the selected ID', async () => {
+test('no demo trips are displayed without a driver session', async () => {
   await mount(<TripsScreen />);
-  const groups = [
-    { tab: 'completed', ids: ['TRP-051126-01', 'TRP-051126-02'] },
-    { tab: 'upcoming', ids: ['TRP-051126-03', 'TRP-051126-04'] },
-    { tab: 'incomplete', ids: ['TRP-051126-05', 'TRP-051126-06'] },
-  ];
-  for (const { tab, ids } of groups) {
+  for (const tab of ['completed', 'upcoming', 'incomplete']) {
     await press(`trips-tab-${tab}`);
-    expect(renderedTripIds()).toEqual(ids.map(id => `view-${id}`));
-    const selected = tree.root.findAllByProps({ testID: `trips-tab-${tab}` })[0];
-    expect(selected.props.accessibilityState.selected).toBe(true);
-    for (const tripId of ids) {
-      await press(`view-${tripId}`);
-      expect(mockNavigation.navigate).toHaveBeenLastCalledWith('TripDetailsScreen', { tripId });
-    }
+    expect(renderedTripIds()).toEqual([]);
   }
-  expect(visibleCopy()).toContain('Cancelled');
-  expect(visibleCopy()).toContain('Missed');
-  expect(visibleCopy()).toContain('2 incomplete trips');
-});
-
-test('scheduled details show fare, passenger and route; preview actions never execute or mutate trips', async () => {
-  const before = JSON.stringify(DEMO_TRIPS);
-  const openURL = jest.spyOn(Linking, 'openURL');
-  const request = jest.spyOn(global, 'fetch');
-  await mount(detail('TRP-051126-03'));
-  expect(visibleCopy()).toContain('10:30 AM');
-  expect(visibleCopy()).toContain('$300');
-  expect(visibleCopy()).toContain('$270');
-  expect(visibleCopy()).toContain('Priya Sharma');
-  for (const [testID, title] of [
-    ['trip-messagePassenger', 'Message passenger'],
-    ['trip-callPassenger', 'Call passenger'],
-    ['trip-cancel', 'Cancel trip'],
-    ['trip-primary-action', 'Navigate to pickup'],
-  ]) {
-    await press(testID);
-    const dialog = tree.root.findByType(Modal);
-    expect(dialog.props.visible).toBe(true);
-    expect(dialog.props.title).toBe(title);
-    expect(visibleCopy()).toContain(i18n.t('trips.previewBody'));
-    await act(async () => dialog.props.onClose());
-    expect(tree.root.findByType(Modal).props.visible).toBe(false);
-  }
-  expect(JSON.stringify(DEMO_TRIPS)).toBe(before);
-  expect(request).not.toHaveBeenCalled();
-  expect(openURL).not.toHaveBeenCalled();
-  expect(mockNavigation.navigate).not.toHaveBeenCalled();
-});
-
-test.each([
-  ['TRP-051126-05', 'cancelled', 'Cancellation details', 'Rider changed plans'],
-  ['TRP-051126-06', 'missed', 'Missed trip details', 'Rider did not arrive'],
-])('%s shows its incomplete reason and zero earnings, with support preview', async (id, status, heading, reason) => {
-  await mount(detail(id));
-  expect(tree.root.findAllByProps({ testID: `trip-details-${status}` }).length).toBeGreaterThan(0);
-  expect(visibleCopy()).toContain(heading);
-  expect(visibleCopy()).toContain(reason);
-  expect(visibleCopy()).toContain('Not travelled');
-  expect(visibleCopy()).toContain('$0');
-  expect(tree.root.findAllByProps({ testID: 'trip-cancel' })).toHaveLength(0);
-  expect(tree.root.findAllByProps({ testID: 'trip-callPassenger' })).toHaveLength(0);
-  await press('trip-primary-action');
-  expect(tree.root.findByType(Modal).props.title).toBe('Contact support');
-  expect(tree.root.findByType(Modal).props.visible).toBe(true);
-});
-
-test('completed detail shows final earnings without scheduled actions and preserves back navigation', async () => {
   await mount(detail('TRP-051126-01'));
-  expect(tree.root.findAllByProps({ testID: 'trip-details-completed' }).length).toBeGreaterThan(0);
-  expect(visibleCopy()).toContain('Your earnings');
-  expect(visibleCopy()).toContain('$270');
-  expect(tree.root.findAllByProps({ testID: 'trip-primary-action' })).toHaveLength(0);
-  expect(tree.root.findAllByProps({ testID: 'trip-cancel' })).toHaveLength(0);
+  expect(visibleCopy()).toContain(i18n.t('trips.unavailableTitle'));
   await act(async () => tree.root.findAllByType(IconButton)
     .find(node => node.props.accessibilityLabel === i18n.t('ui.back'))!.props.onPress());
   expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
@@ -141,7 +74,7 @@ test('unknown trip presents a recoverable empty state and Help remains available
   expect(tree.root.findAllByProps({ testID: 'trip-primary-action' })).toHaveLength(0);
   await act(async () => tree.root.findAllByType(Button)
     .find(node => node.props.title === 'Help')!.props.onPress());
-  expect(tree.root.findByType(Modal).props.visible).toBe(true);
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('HelpSupportScreen');
 });
 
 test('Trips responds to Hindi and dark mode without resetting the selected category', async () => {
@@ -154,17 +87,18 @@ test('Trips responds to Hindi and dark mode without resetting the selected categ
   expect(tree.root.findAllByProps({ testID: 'trips-tab-upcoming' })[0].props.accessibilityLabel)
     .toBe(i18n.t('trips.upcoming'));
   expect(tree.root.findAllByProps({ testID: 'trips-tab-upcoming' })[0].props.accessibilityState.selected).toBe(true);
-  expect(visibleCopy()).toContain(i18n.t('trips.scheduled'));
+  expect(visibleCopy()).toContain(i18n.t('trips.emptyTitle'));
   expect(visibleCopy()).not.toContain('trips.scheduled');
   expect(tree.root.findByType(AppBackground).props.backgroundColor).toBe(darkColors.surface);
-  expect(renderedTripIds()).toEqual(['view-TRP-051126-03', 'view-TRP-051126-04']);
+  expect(renderedTripIds()).toEqual([]);
 });
 
-test('authenticated driver sees live trips, navigates by address fallback, and hides phone/actions on standby', async () => {
+test('authenticated driver sees live trips, submits pickup actions from the footer, and hides phone/actions on standby', async () => {
+  jest.useFakeTimers();
   const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   const performSpy = jest.spyOn(useTripsStore.getState(), 'performAction').mockResolvedValue(undefined);
   jest.spyOn(useTripsStore.getState(), 'refreshAll').mockResolvedValue(undefined);
-  useAuthStore.setState({ token: 'driver-token', sessionExpiresAt: Date.now() + 60_000 });
+  useAuthStore.setState({ token: 'driver-token', sessionExpiresAt: Date.now() + 120_000 });
   useTripsStore.setState({
     lastSyncedAt: Date.now(),
     upcoming: [
@@ -188,6 +122,10 @@ test('authenticated driver sees live trips, navigates by address fallback, and h
         role: 'driver',
         vehicle_label: 'Chevrolet Silverado Coach · 123456789',
         assignment_id: 'a-1',
+        next_actions: [
+          { action: 'no_show', label: 'Report no show', available_at: null },
+          { action: 'start', label: 'Begin trip', available_at: new Date(Date.now() + 60000).toISOString() },
+        ],
       },
       {
         booking_id: 'bkg-19',
@@ -279,15 +217,39 @@ test('authenticated driver sees live trips, navigates by address fallback, and h
     displayName: 'Priya',
     bookingReference: 'BKG-2026-000018',
   });
+  expect(tree.root.findAllByProps({ testID: 'driver-trip-navigate' })).toHaveLength(0);
+  const [driver, standby] = useTripsStore.getState().upcoming;
+  const assigned = { ...driver, next_actions: [
+    { action: 'en_route' as const, label: 'On the way', available_at: new Date(Date.now() + 30000).toISOString() },
+  ] };
+  await act(async () => { useTripsStore.setState({ upcoming: [assigned, standby] }); });
+  const footerButton = () => tree.root.findByProps({ testID: 'trip-action-footer' }).findByType(Button);
+  expect(footerButton().props.title).toBe('On the way');
+  expect(footerButton().props.disabled).toBe(true);
+  expect(tree.root.findAllByType(Button).filter(node => node.props.title === 'On the way')).toHaveLength(1);
+  await act(async () => { jest.advanceTimersByTime(30000); });
+  expect(footerButton().props.disabled).toBe(false);
+  await press('trip-action-en_route');
+  expect(performSpy).toHaveBeenCalledTimes(1);
+  expect(performSpy).toHaveBeenCalledWith('bkg-18', 'en_route', undefined);
+  expect(openURL).not.toHaveBeenCalled();
+  await act(async () => { useTripsStore.setState({ upcoming: [{ ...driver, trip_state: 'arrived' }, standby] }); });
+  expect(tree.root.findByProps({ testID: 'trip-action-start' }).props.disabled).toBe(true);
+  expect(tree.root.findByProps({ testID: 'trip-action-no_show' }).props.disabled).toBe(true);
+  await act(async () => { jest.advanceTimersByTime(60000); });
+  expect(tree.root.findByProps({ testID: 'trip-action-start' }).props.disabled).toBe(false);
+  expect(useTripsStore.getState().refreshAll).toHaveBeenCalledWith({ silent: true });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText('Absent'));
+  await press('trip-action-no_show');
+  expect(performSpy).toHaveBeenCalledWith('bkg-18', 'no_show', 'Absent');
+
+  await act(async () => {
+    useTripsStore.setState({ upcoming: [{ ...driver, trip_state: 'in_progress', next_actions: [] }, standby] });
+  });
   await press('driver-trip-navigate');
   expect(openURL).toHaveBeenCalledWith(
-    'https://www.google.com/maps/dir/?api=1&destination=Airport%20Terminal%201&travelmode=driving',
+    'https://www.google.com/maps/dir/?api=1&destination=City%20Center&travelmode=driving',
   );
-  await press('trip-cancel');
-  const dialog = tree.root.findByType(ConfirmationDialog);
-  expect(dialog.props.visible).toBe(true);
-  await act(async () => dialog.props.onConfirm());
-  expect(performSpy).toHaveBeenCalledWith('bkg-18', 'no_show');
 
   await mount(detail('bkg-21'));
   expect(visibleCopy()).toContain(i18n.t('trips.cancellationDetails'));
@@ -302,7 +264,7 @@ test('authenticated driver sees live trips, navigates by address fallback, and h
 test('authenticated driver sees card skeleton while trips are loading, and empty state after load finishes', async () => {
   jest.spyOn(useTripsStore.getState(), 'refreshAll').mockResolvedValue(undefined);
   await act(async () => {
-    useAuthStore.setState({ token: 'driver-token', sessionExpiresAt: Date.now() + 60_000 });
+    useAuthStore.setState({ token: 'driver-token', sessionExpiresAt: Date.now() + 120_000 });
     useTripsStore.setState({
       loading: true,
       refreshing: false,
@@ -334,7 +296,7 @@ test('authenticated driver sees card skeleton while trips are loading, and empty
 test('TripDetailsScreen shows detail skeleton while authenticated trips are loading and renders details once synced', async () => {
   const refreshSpy = jest.spyOn(useTripsStore.getState(), 'refreshAll').mockResolvedValue(undefined);
   await act(async () => {
-    useAuthStore.setState({ token: 'driver-token', sessionExpiresAt: Date.now() + 60_000 });
+    useAuthStore.setState({ token: 'driver-token', sessionExpiresAt: Date.now() + 120_000 });
     useTripsStore.setState({
       loading: true,
       refreshing: false,

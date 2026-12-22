@@ -7,27 +7,29 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		F5CC8BEC9F7C417A95499012 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 966B8C9C151E44BFB6A92964 /* InfoPlist.strings */; };
 		0C80B921A6F3F58F76C31292 /* libPods-UniRidePartner.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-UniRidePartner.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		971780ED2CA45674006654EE /* DriverLocation.m in Sources */ = {isa = PBXBuildFile; fileRef = 971780EC2CA45674006654EE /* DriverLocation.m */; };
 		9B39EC14814061F76BC71A1B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		F5CC8BEC9F7C417A95499012 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 966B8C9C151E44BFB6A92964 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		02E19A3889B74EAD9B1E8932 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = UniRidePartner/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		DB9125CDDDF84621A9A8ED32 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = UniRidePartner/hi.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		6B607E8CD20A415F97D0AE88 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = UniRidePartner/es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		13B07F961A680F5B00A75B9A /* UniRidePartner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "UniRidePartner.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = "UniRidePartner/Images.xcassets"; sourceTree = "<group>"; };
-		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = "UniRidePartner/Info.plist"; sourceTree = "<group>"; };
+		13B07F961A680F5B00A75B9A /* UniRidePartner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UniRidePartner.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = UniRidePartner/Images.xcassets; sourceTree = "<group>"; };
+		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = UniRidePartner/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = UniRidePartner/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-UniRidePartner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-UniRidePartner.debug.xcconfig"; path = "Target Support Files/Pods-UniRidePartner/Pods-UniRidePartner.debug.xcconfig"; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-UniRidePartner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-UniRidePartner.release.xcconfig"; path = "Target Support Files/Pods-UniRidePartner/Pods-UniRidePartner.release.xcconfig"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-UniRidePartner.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-UniRidePartner.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		6B607E8CD20A415F97D0AE88 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = UniRidePartner/es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = UniRidePartner/AppDelegate.swift; sourceTree = "<group>"; };
-		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = "UniRidePartner/LaunchScreen.storyboard"; sourceTree = "<group>"; };
+		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = UniRidePartner/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		971780EC2CA45674006654EE /* DriverLocation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = DriverLocation.m; path = UniRidePartner/DriverLocation.m; sourceTree = "<group>"; };
+		DB9125CDDDF84621A9A8ED32 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = UniRidePartner/hi.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -48,12 +50,13 @@
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
+				971780EC2CA45674006654EE /* DriverLocation.m */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				966B8C9C151E44BFB6A92964 /* InfoPlist.strings */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 			);
-			name = "UniRidePartner";
+			name = UniRidePartner;
 			sourceTree = "<group>";
 		};
 		2D16E6871FA4F8E400B85C8A /* Frameworks */ = {
@@ -105,19 +108,6 @@
 		};
 /* End PBXGroup section */
 
-/* Begin PBXVariantGroup section */
-		966B8C9C151E44BFB6A92964 /* InfoPlist.strings */ = {
-			isa = PBXVariantGroup;
-			children = (
-				02E19A3889B74EAD9B1E8932 /* en */,
-				DB9125CDDDF84621A9A8ED32 /* hi */,
-				6B607E8CD20A415F97D0AE88 /* es */,
-			);
-			name = InfoPlist.strings;
-			sourceTree = "<group>";
-		};
-/* End PBXVariantGroup section */
-
 /* Begin PBXNativeTarget section */
 		13B07F861A680F5B00A75B9A /* UniRidePartner */ = {
 			isa = PBXNativeTarget;
@@ -136,8 +126,8 @@
 			);
 			dependencies = (
 			);
-			name = "UniRidePartner";
-			productName = "UniRidePartner";
+			name = UniRidePartner;
+			productName = UniRidePartner;
 			productReference = 13B07F961A680F5B00A75B9A /* UniRidePartner.app */;
 			productType = "com.apple.product-type.application";
 		};
@@ -282,10 +272,24 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				971780ED2CA45674006654EE /* DriverLocation.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		966B8C9C151E44BFB6A92964 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				02E19A3889B74EAD9B1E8932 /* en */,
+				DB9125CDDDF84621A9A8ED32 /* hi */,
+				6B607E8CD20A415F97D0AE88 /* es */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
@@ -296,8 +300,8 @@
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_BITCODE = NO;
-				INFOPLIST_FILE = "UniRidePartner/Info.plist";
-             INFOPLIST_KEY_CFBundleDisplayName = "UniRide Partner";
+				INFOPLIST_FILE = UniRidePartner/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "UniRide Partner";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -309,8 +313,8 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "com.uniride.partner";
-				PRODUCT_NAME = "UniRidePartner";
+				PRODUCT_BUNDLE_IDENTIFIER = com.uniride.partner;
+				PRODUCT_NAME = UniRidePartner;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -326,8 +330,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				INFOPLIST_FILE = "UniRidePartner/Info.plist";
-             INFOPLIST_KEY_CFBundleDisplayName = "UniRide Partner";
+				INFOPLIST_FILE = UniRidePartner/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "UniRide Partner";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -339,8 +343,8 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "com.uniride.partner";
-				PRODUCT_NAME = "UniRidePartner";
+				PRODUCT_BUNDLE_IDENTIFIER = com.uniride.partner;
+				PRODUCT_NAME = UniRidePartner;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
